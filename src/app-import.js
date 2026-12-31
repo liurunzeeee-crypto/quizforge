@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V1.11 · 文件导入（DOCX / HTML）· 图片插入
+   V1.12 · 文件导入（DOCX / HTML / 检测页 HTML）· 图片插入
    —— 离线 DOCX：ZIP 解压 + OOXML 文本/图片/表格提取
    ========================================================================== */
 
@@ -645,7 +645,15 @@ async function handleImportFile(file){
       applyImported(resPdf.text, resPdf.images, name, resPdf.warnings);
     }else if (ext === 'html' || ext === 'htm'){
       setImportBusy(true, '正在解析 HTML…');
-      var res2 = await parseHtmlRichtext(await readTextFile(file, 'UTF-8'), name);
+      var htmlRaw = await readTextFile(file, 'UTF-8');
+      /* 本工具生成的检测页 HTML：直接还原题库，可继续改选项 / 加题 */
+      var quizData = extractQuizDataFromHtml(htmlRaw);
+      if (quizData){
+        setImportBusy(true, '正在读取检测页题库…');
+        importQuizBankFromData(quizData, name);
+        return;
+      }
+      var res2 = await parseHtmlRichtext(htmlRaw, name);
       applyImported(res2.text, res2.images, name, res2.warnings);
     }else{
       var txt = await readTextFile(file, $('#encSel').value);

@@ -382,5 +382,134 @@ test('qIssues 能检测空选项答案', () => {
   assert.ok(B.qIssues(q).includes('答案指向空选项'));
 });
 
+// 9. 无题号 / 无选项字母的题库（V1.12）
+const SAMPLE_ANSWERS = ['C','D','C','D','C','D','B','A','D','B','D','D','B','A','B','D','B','B','C','C','B','D','A','B','C','ACD','BCD','BCD','ABC','AD','ABC','CD'];
+test('无序号样例文本：自动补题号、选项字母并识别【答案', () => {
+  const text = fs.readFileSync(path.join(root, 'tests', 'fixtures', '未编号题库示例.txt'), 'utf8');
+  const r = parse(text);
+  assert.equal(r.questions.length, 32, JSON.stringify(r.warnings));
+  assert.equal(r.autoNumbered, true);
+  const ans = r.questions.map(q => q.answer.map(i => 'ABCDEFGH'[i]).join(''));
+  deepEqual(ans, SAMPLE_ANSWERS);
+  const multi = r.questions.filter(q => q.type === 'multi').length;
+  assert.equal(multi, 7);
+  deepEqual(r.questions[0].options, ['路由器', '交换机', '集线器', '中继器']);
+  deepEqual(r.questions[0].answer, [2]);
+  deepEqual(r.questions[25].answer, [0, 2, 3]);
+  assert.equal(r.questions[11].stem, '100BASE-TX网络的最大长度为______。');
+  assert.ok(r.questions[20].stem.startsWith('1998年'));
+  assert.equal(/Question Group/i.test(r.questions[0].stem), false);
+  assert.equal(r.problems.length, 0);
+});
+
+test('无序号题目：多种答案标记（前缀 / 后缀 / 【答案】 / 答案行）', () => {
+  const r = parse(`下列属于水果的是（ ）
+苹果
+香蕉 √
+汽车
+石头（答案）
+下面说法正确的是？
+甲 [答案]
+乙
+丙
+下列说法正确的是______。
+A选项
+B选项
+C选项
+D选项
+答案：B
+解析：因为 B 正确`);
+  assert.equal(r.questions.length, 3, JSON.stringify(r));
+  deepEqual(r.questions[0].options, ['苹果', '香蕉', '汽车', '石头']);
+  deepEqual(r.questions[0].answer, [1, 3]);
+  assert.equal(r.questions[0].type, 'multi');
+  deepEqual(r.questions[1].options, ['甲', '乙', '丙']);
+  deepEqual(r.questions[1].answer, [0]);
+  deepEqual(r.questions[2].options, ['A选项', 'B选项', 'C选项', 'D选项']);
+  deepEqual(r.questions[2].answer, [1]);
+  assert.match(r.questions[2].analysis, /B 正确/);
+});
+
+test('无序号题目：选项自带 A. 前缀不会重复，【标记可贴在字母前', () => {
+  const r = parse(`下面正确的是______。
+A. 甲
+B. 乙
+【C. 丙
+D. 丁`);
+  assert.equal(r.questions.length, 1);
+  deepEqual(r.questions[0].options, ['甲', '乙', '丙', '丁']);
+  deepEqual(r.questions[0].answer, [2]);
+});
+
+test('无序号题目：英文分组标题切换题型且不并进题目', () => {
+  const r = parse(`Question Group one: Choose the Correct answer
+第一题题干______。
+甲
+【乙
+Question Group two: Choose the Multiple answer
+第二题题干______。
+【甲
+【乙
+Question Group three: True or False
+第三题题干______。
+正确
+【错误`);
+  assert.equal(r.questions.length, 3, JSON.stringify(r));
+  assert.equal(r.questions[0].type, 'single');
+  assert.equal(r.questions[1].type, 'multi');
+  deepEqual(r.questions[1].answer, [0, 1]);
+  assert.equal(r.questions[2].type, 'judge');
+  deepEqual(r.questions[2].answer, [1]);
+  assert.equal(/Question Group/i.test(r.questions[0].stem), false);
+});
+
+test('题号后内容以数字开头（12. 100BASE / 2. 1998年）不被当成小数', () => {
+  const r = parse(`11. 上一题
+A. 甲
+B. 乙
+12. 100BASE-TX网络的最大长度为______。
+A. 100m
+B. 205m
+2. 1998年推出的无线技术是______。
+A. 蓝牙
+B. 红外`);
+  assert.equal(r.questions.length, 3, JSON.stringify(r));
+  assert.equal(r.questions[1].srcNum, 12);
+  assert.ok(r.questions[1].stem.startsWith('100BASE-TX'));
+  assert.equal(r.questions[2].srcNum, 2);
+  assert.ok(r.questions[2].stem.startsWith('1998年'));
+});
+
+test('extractQuizDataFromHtml 解析检测页题库并可还原为题库', () => {
+  const payload = {
+    format: 'quiz-builder/2',
+    title: '回导测试',
+    subtitle: '副标题',
+    footer: '来源',
+    theme: 'green',
+    settings: { mode: 'both', shuffleO: true, persist: true, passScore: 70 },
+    questions: [
+      { type: 'single', stem: '看图[图1]', options: ['甲', '乙'], answer: [1], analysis: '解析', images: [{ token: '[图1]', asset: 'a1' }] },
+      { type: 'multi', stem: '多选', options: ['A', 'B', 'C'], answer: [0, 2], analysis: '', images: [] }
+    ],
+    assets: { a1: { src: 'data:image/png;base64,AAAA', name: 'x.png', w: 10, h: 10 } }
+  };
+  const html = `<html><body><script type="application/json" id="quiz-data">${JSON.stringify(payload)}</script></body></html>`;
+  const data = B.extractQuizDataFromHtml(html);
+  assert.ok(data);
+  const bank = B.quizPayloadToBank(data);
+  assert.ok(bank);
+  assert.equal(bank.questions.length, 2);
+  assert.equal(bank.meta.title, '回导测试');
+  assert.equal(bank.meta.subtitle, '副标题');
+  assert.equal(bank.settings.theme, 'green');
+  assert.equal(bank.settings.shuffleO, true);
+  deepEqual(bank.questions[0].answer, [1]);
+  deepEqual(bank.questions[0].images, [{ token: '[图1]', asset: 'a1' }]);
+  assert.ok(bank.assets.a1 && bank.assets.a1.src.startsWith('data:image/png'));
+  assert.equal(B.extractQuizDataFromHtml('<html><body>普通网页</body></html>'), null);
+  assert.equal(B.extractQuizDataFromHtml('<script id="quiz-data">{bad json</script>'), null);
+});
+
 console.log(`\n${passed} tests passed`);
 

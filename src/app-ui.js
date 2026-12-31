@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V1.11 · 界面渲染 / 交互 / 生成 / 题库
+   V1.12 · 界面渲染 / 交互 / 生成 / 题库
    ========================================================================== */
 
 /* ------------------------------------------------------------------ */
@@ -523,11 +523,117 @@ function afterChange(skipRender){
 /* ------------------------------------------------------------------ */
 /* 导入面板交互                                                        */
 /* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/* 已生成检测页 HTML 导入（还原题库，继续改选项 / 加题）               */
+/* ------------------------------------------------------------------ */
+function countBankStats(bank){
+  var c = { total: 0, answered: 0, single: 0, multi: 0, judge: 0, images: 0 };
+  (bank.questions || []).forEach(function(q){
+    c.total++;
+    if (q.answer && q.answer.length) c.answered++;
+    if (q.type === 'multi') c.multi++;
+    else if (q.type === 'judge') c.judge++;
+    else c.single++;
+    c.images += (q.images || []).length;
+  });
+  return c;
+}
+
+function appendQuizBank(bank){
+  var idMap = Object.create(null);
+  var stamp = Date.now().toString(36);
+  Object.keys(bank.assets || {}).forEach(function(oldId){
+    var a = bank.assets[oldId];
+    var targetId = oldId;
+    if (state.assets[targetId] && state.assets[targetId].key !== a.key){
+      targetId = oldId + '_' + stamp;
+      var n = 1;
+      while (state.assets[targetId]) targetId = oldId + '_' + stamp + '_' + (n++);
+    }
+    if (!state.assets[targetId]){
+      state.assets[targetId] = {
+        id: targetId, key: a.key, src: a.src, name: a.name || '',
+        w: a.w || 0, h: a.h || 0, bytes: a.bytes || 0
+      };
+    }
+    idMap[oldId] = targetId;
+  });
+  (bank.questions || []).forEach(function(q){
+    var images = (q.images || []).map(function(ref){
+      return { token: ref.token, asset: idMap[ref.asset] || ref.asset };
+    }).filter(function(ref){ return !!state.assets[ref.asset]; });
+    state.questions.push(makeQuestion({
+      type: q.type, stem: q.stem, options: q.options.slice(), answer: q.answer.slice(),
+      analysis: q.analysis, images: images, srcNum: q.srcNum
+    }));
+  });
+  afterChange();
+}
+
+function importQuizBankFromData(data, label){
+  var bank = quizPayloadToBank(data);
+  if (!bank || !bank.questions.length){
+    toast('检测页里的题库数据为空或格式不正确', 'err');
+    return false;
+  }
+  var cur = state.questions.length;
+  var append = $('#appendMode').checked && cur > 0;
+  if (!append && cur && !confirm('导入检测页会替换当前题库的 ' + cur + ' 题，继续？')) return false;
+
+  pendingImages = Object.create(null);
+  if (append){
+    appendQuizBank(bank);
+  }else{
+    if (!loadAll(bank, true)){
+      toast('题库数据无法载入', 'err');
+      return false;
+    }
+    syncSettingsInputs();
+    syncMetaInputs();
+  }
+  state.filter = 'all';
+  state.keyword = '';
+  state.page = 0;
+  var kw = $('#kwInput');
+  if (kw) kw.value = '';
+  $$('#filters .chip').forEach(function(x){ x.classList.toggle('on', x.dataset.f === 'all'); });
+  renderList();
+  renderGenSummary();
+  renderBankInfo();
+  saveDraftNow();
+
+  var st = countBankStats(bank);
+  var total = state.questions.length;
+  var noAns = state.questions.filter(function(q){ return !q.answer.length; }).length;
+  var name = esc(label || '检测页 HTML');
+  var html = '<b>✅ 已从' + name + '识别并导入 ' + st.total + ' 题</b>' +
+    '（单选 ' + st.single + ' · 多选 ' + st.multi + ' · 判断 ' + st.judge +
+    (st.images ? ' · 图片 ' + st.images + ' 张' : '') + '）' +
+    '<ul>' +
+      '<li>已识别答案 <b>' + st.answered + '</b> / ' + st.total + ' 题' +
+        (st.answered < st.total ? '，剩余缺答案的题目可在②中补录' : '') + '。</li>' +
+      '<li>' + (append ? '已追加到现有题库' : '已替换当前题库') + '，当前共 <b>' + total + '</b> 题' +
+        (noAns ? '（其中 ' + noAns + ' 题缺答案）' : '') + '。</li>' +
+      '<li>现在可以在②修改题干 / 选项 / 答案，或点「＋ 手动添加题目」继续加题；重新到③生成即可得到包含新改动的检测页。</li>' +
+    '</ul>' +
+    '<div style="margin-top:12px"><button type="button" class="btn sm pri" id="btnGoEditImported">前往②校对与答案 →</button></div>';
+  renderReport(html, 'ok');
+  var go = $('#btnGoEditImported');
+  if (go) go.addEventListener('click', function(){ switchTab('edit'); });
+  var hint = $('#fileHint');
+  if (hint) hint.textContent = '已从 ' + (label || '检测页 HTML') + ' 恢复 ' + st.total + ' 题（可继续编辑选项和新增题目）。';
+  toast('已导入检测页题库：' + st.total + ' 题', 'ok');
+  return true;
+}
+
 function firstMeaningfulLine(raw){
   var lines = normalizeText(raw).split('\n');
   for (var i = 0; i < lines.length; i++){
     var t = lines[i].trim();
-    if (t.length > 3) return t;
+    if (t.length > 3){
+      if (isGroupHeadingLine(t)) continue;   /* “Question Group one: …”不是标题 */
+      return t;
+    }
   }
   return '';
 }
@@ -538,6 +644,9 @@ function doParse(){
     toast('请先粘贴题目文本或选择文件', 'err');
     return;
   }
+  /* 粘贴的是本工具生成的检测页 HTML：直接还原题库 */
+  var pastedQuiz = extractQuizDataFromHtml(raw);
+  if (pastedQuiz && importQuizBankFromData(pastedQuiz, '粘贴的检测页 HTML')) return;
   var res = parseQuestionText(raw, { defaultType: $('#defaultType').value });
   if (!res.questions.length){
     renderReport('<b>❌ 没有解析到任何题目</b><ul><li>请确认每道题以题号开头，例如 <code>1.</code> 或 <code>1、</code>，并且题号在行首。</li><li>选项需要有 <code>A.</code> / <code>A、</code> / <code>(A)</code> 这类前缀。</li><li>带图片的题目建议直接导入 DOCX。</li></ul>', 'warn');
@@ -585,9 +694,13 @@ function doParse(){
   qs.forEach(function(q){ typeCount[q.type] = (typeCount[q.type] || 0) + 1; });
   var imgCount = countImagesUsed(qs);
 
+  var answeredCountNow = qs.filter(function(q){ return q.answer.length; }).length;
   var answerReport;
-  if (parsed.mode === 'none') answerReport = '未在文本中识别到答案，请在②中手动录入。';
-  else answerReport = '按' + (parsed.mode === 'numbered' ? '题号' : '顺序') + '匹配到 <b>' + ar.applied + '</b> 题答案' +
+  if (parsed.mode === 'none'){
+    answerReport = answeredCountNow
+      ? '已根据题目里的答案标记（如“【”）识别出 <b>' + answeredCountNow + '</b> / ' + qs.length + ' 题答案，<b>请务必在②中核对。</b>'
+      : '未在文本中识别到答案，请在②中手动录入。';
+  }else answerReport = '按' + (parsed.mode === 'numbered' ? '题号' : '顺序') + '匹配到 <b>' + ar.applied + '</b> 题答案' +
     (ar.promoted ? '，其中 ' + ar.promoted + ' 题因多答案自动设为多选' : '') +
     (ar.missed.length ? '，<b>' + ar.missed.length + '</b> 题答案字母与选项不匹配' : '') +
     '。<b>请务必在②中核对。</b>';
@@ -597,6 +710,7 @@ function doParse(){
     '（单选 ' + typeCount.single + ' · 多选 ' + typeCount.multi + ' · 判断 ' + typeCount.judge +
     (imgCount ? ' · 图片 ' + imgCount + ' 张' : '') + '）' +
     '<ul>' +
+      (res.autoNumbered ? '<li>原文没有题号 / 选项字母：已按换行自动分段，并补全题号和 A/B/C… 选项字母。</li>' : '') +
       '<li>' + answerReport + '</li>' +
       '<li>缺答案：<b>' + noAns + '</b> 题　·　选项异常：<b>' + noOpt + '</b> 题</li>' +
       (res.problems.length ? '<li>解析异常 ' + res.problems.length + ' 处：' +
@@ -850,27 +964,33 @@ function handleFieldBlur(e){
 /* ------------------------------------------------------------------ */
 /* 生成                                                               */
 /* ------------------------------------------------------------------ */
+/* 主题变量会被原样写进生成页的 :root；--*-lite 用于流畅模式下的实色回退，保证五套主题在流畅模式也各不一样 */
 var THEMES = {
   blue:
-    '--accent:#0a84ff;--accent-2:#5b5bf6;--accent-3:#12c2c7;--accent-soft:#e9f2ff;' +
-    '--bg:#eef4fc;--bg-2:#f7f4ff;--card:rgba(255,255,255,.86);--soft:rgba(246,249,255,.9);' +
-    '--ink:#0b1220;--ink2:#45536b;--ink3:#7b89a4;--line:rgba(15,23,42,.09);--head-bd:#0a84ff;',
+    '--accent:#0a84ff;--accent-2:#5b5bf6;--accent-3:#12c2c7;--accent-soft:#e9f2ff;--accent-bd:rgba(10,132,255,.28);' +
+    '--bg:#eef4fc;--bg-2:#f7f4ff;--card:rgba(255,255,255,.86);--card-lite:#ffffff;--soft:rgba(246,249,255,.9);--soft-lite:#f4f8ff;' +
+    '--ink:#0b1220;--ink2:#45536b;--ink3:#7b89a4;--line:rgba(15,23,42,.09);--head-bd:#0a84ff;' +
+    '--tint-1:rgba(123,97,255,.10);--tint-2:rgba(34,199,180,.10);',
   green:
-    '--accent:#0f9d63;--accent-2:#0b7f50;--accent-3:#20c997;--accent-soft:#e7faf1;' +
-    '--bg:#edf8f3;--bg-2:#f4fbf8;--card:rgba(255,255,255,.86);--soft:rgba(244,251,248,.9);' +
-    '--ink:#0b1a14;--ink2:#3f5a4e;--ink3:#779286;--line:rgba(15,55,38,.1);--head-bd:#0f9d63;',
+    '--accent:#0f9d63;--accent-2:#0b7f50;--accent-3:#20c997;--accent-soft:#e7faf1;--accent-bd:rgba(15,157,99,.3);' +
+    '--bg:#edf8f3;--bg-2:#f4fbf8;--card:rgba(255,255,255,.86);--card-lite:#ffffff;--soft:rgba(244,251,248,.9);--soft-lite:#eff9f4;' +
+    '--ink:#0b1a14;--ink2:#3f5a4e;--ink3:#779286;--line:rgba(15,55,38,.1);--head-bd:#0f9d63;' +
+    '--tint-1:rgba(32,160,110,.12);--tint-2:rgba(20,150,130,.10);',
   violet:
-    '--accent:#7258ff;--accent-2:#5b44e6;--accent-3:#c65cff;--accent-soft:#f2edff;' +
-    '--bg:#f2f0ff;--bg-2:#f8f5ff;--card:rgba(255,255,255,.86);--soft:rgba(248,246,255,.9);' +
-    '--ink:#140f2c;--ink2:#4c4568;--ink3:#8b83a6;--line:rgba(45,30,90,.1);--head-bd:#7258ff;',
+    '--accent:#7258ff;--accent-2:#5b44e6;--accent-3:#c65cff;--accent-soft:#f2edff;--accent-bd:rgba(114,88,255,.28);' +
+    '--bg:#f2f0ff;--bg-2:#f8f5ff;--card:rgba(255,255,255,.86);--card-lite:#ffffff;--soft:rgba(248,246,255,.9);--soft-lite:#f5f2ff;' +
+    '--ink:#140f2c;--ink2:#4c4568;--ink3:#8b83a6;--line:rgba(45,30,90,.1);--head-bd:#7258ff;' +
+    '--tint-1:rgba(140,80,255,.10);--tint-2:rgba(200,90,220,.09);',
   orange:
-    '--accent:#f0761a;--accent-2:#d65f0a;--accent-3:#ffb020;--accent-soft:#fff2e5;' +
-    '--bg:#fff5ec;--bg-2:#fff9f3;--card:rgba(255,255,255,.88);--soft:rgba(255,250,245,.92);' +
-    '--ink:#241309;--ink2:#6b4a34;--ink3:#a08470;--line:rgba(90,50,20,.1);--head-bd:#f0761a;',
+    '--accent:#f0761a;--accent-2:#d65f0a;--accent-3:#ffb020;--accent-soft:#fff2e5;--accent-bd:rgba(240,118,26,.28);' +
+    '--bg:#fff5ec;--bg-2:#fff9f3;--card:rgba(255,255,255,.88);--card-lite:#ffffff;--soft:rgba(255,250,245,.92);--soft-lite:#fff8f1;' +
+    '--ink:#241309;--ink2:#6b4a34;--ink3:#a08470;--line:rgba(90,50,20,.1);--head-bd:#f0761a;' +
+    '--tint-1:rgba(255,150,60,.13);--tint-2:rgba(255,190,80,.12);',
   dark:
-    '--accent:#58a6ff;--accent-2:#8b7bff;--accent-3:#3ee0d2;--accent-soft:#12243d;' +
-    '--bg:#070b14;--bg-2:#0c1220;--card:rgba(20,28,45,.88);--soft:rgba(255,255,255,.045);' +
-    '--ink:#eaf1ff;--ink2:#b6c3dc;--ink3:#8492ad;--line:rgba(255,255,255,.09);--head-bd:#58a6ff;color-scheme:dark;'
+    '--accent:#58a6ff;--accent-2:#8b7bff;--accent-3:#3ee0d2;--accent-soft:#12243d;--accent-bd:rgba(88,166,255,.35);' +
+    '--bg:#070b14;--bg-2:#0c1220;--card:rgba(20,28,45,.88);--card-lite:#151c2c;--soft:rgba(255,255,255,.045);--soft-lite:#1b2436;' +
+    '--ink:#eaf1ff;--ink2:#b6c3dc;--ink3:#8492ad;--line:rgba(255,255,255,.09);--head-bd:#58a6ff;' +
+    '--tint-1:rgba(88,166,255,.12);--tint-2:rgba(139,123,255,.10);color-scheme:dark;'
 };
 
 function exportableQuestions(){

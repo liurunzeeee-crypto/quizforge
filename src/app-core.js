@@ -1,5 +1,5 @@
 /* ==========================================================================
-   题目检测生成器 · V1.11 · core
+   题目检测生成器 · V1.12 · core
    工具函数 / 图片资源 / 解析器 / 题库状态 / 本地存储
    ========================================================================== */
 (function(){
@@ -672,7 +672,9 @@ function parseQuestionText(raw, opts){
       var num = parseInt(qm[1] || qm[2] || qm[3], 10);
       var sep = qm[4] || '';
       var rest = line.slice(qm[0].length);
-      if (!(sep === '.' && /^\d/.test(rest))){
+      /* 小数（1.5）不是题号；但 “12. 100BASE…” 这种点后有空格、内容以数字开头的是正常题号 */
+      var isDecimal = sep === '.' && /^[ \t]*\d{1,3}\.\d+(?![A-Za-z])/.test(line);
+      if (!isDecimal){
         current = {
           num: num,
           content: rest,
@@ -757,6 +759,12 @@ function parseQuestionText(raw, opts){
     }
   }
 
+  /* 没有题号，也没有可识别的题号块：尝试按行分段识别无序号题目 */
+  if (!blocks.length && !opts.__noUnnumbered){
+    var autoRes = parseUnnumberedQuestions(raw, opts);
+    if (autoRes) return autoRes;
+  }
+
   /* 组装题目 */
   var questions = [];
   for (var b = 0; b < blocks.length; b++){
@@ -839,6 +847,209 @@ function isSectionLine(trimmed, match){
   if (/第[ \t]*[一二三四五六七八九十百\d]{1,3}[ \t]*[章节部分]/.test(trimmed)) return true;
   if (sectionTypeOf(label)) return true;
   return /选择|填空|简答|论述|计算|判断|正误/.test(label) && label.length <= 30;
+}
+
+/* ------------------------------------------------------------------ */
+/* 无题号 / 无选项字母的题目：按行自动分段、补题号与选项字母           */
+/* —— 以“【”等答案标记识别正确选项；题干以 ______ / 空括号 / 问号结尾 */
+/* ------------------------------------------------------------------ */
+var RE_MARK_PREFIX = /^[ \t]*(?:[（(][ \t]*[√✓✔●★※][ \t]*[)）]|【[ \t]*(?:答案|正确答案|参考答案)?[ \t]*】?|[\[［][ \t]*(?:答案|正确答案|参考答案)[ \t]*[\]］]|[√✓✔●◆★※])[ \t]*/;
+var RE_MARK_SUFFIX = /[ \t]*(?:[（(][ \t]*(?:答案|正确答案|参考答案)[ \t]*[)）]|[（(][ \t]*[√✓✔][ \t]*[)）]|[\[［][ \t]*(?:答案|正确答案|参考答案)[ \t]*[\]］]|【[ \t]*(?:答案|正确答案|参考答案)[ \t]*】|[√✓✔※])[ \t]*$/;
+var RE_EN_GROUP = /^question[ \t]*group(?:[^:：\n]{0,24}[:：]|[ \t]+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b)/i;
+var RE_EN_SECTION = /^(?:part|section)[ \t]+(?:[a-z]+|\d+|[ivxlcdm]+)\b/i;
+var RE_OPT_LABEL_ANY = /^[ \t]*(?:[（(][ \t]*[A-Ha-h][ \t]*[)）]|[A-Ha-h][ \t]*[.、．)）:：])[ \t]*/;
+
+/* 去掉选项行首/行尾的答案标记；返回 { text, marked } */
+function stripAnswerMarker(line){
+  var t = String(line == null ? '' : line).trim();
+  var marked = false;
+  var m = RE_MARK_PREFIX.exec(t);
+  if (m && m[0].length){
+    var rest = t.slice(m[0].length).trim();
+    if (rest){
+      marked = true;
+      t = rest;
+    }
+  }
+  var m2 = RE_MARK_SUFFIX.exec(t);
+  if (m2 && m2[0].length){
+    var rest2 = t.slice(0, m2.index).trim();
+    if (rest2){
+      marked = true;
+      t = rest2;
+    }
+  }
+  return { text: t, marked: marked };
+}
+
+/* 题干判定：填空横线 / 空括号结尾 / 问号结尾 */
+function looksLikeStemLine(text){
+  var t = String(text || '').trim();
+  if (!t) return false;
+  if (/[_＿]{2,}/.test(t)) return true;
+  if (/[?？][ \t]*$/.test(t)) return true;
+  if (/[（(][ \t]*[)）][ \t]*[。.？?]?[ \t]*$/.test(t)) return true;
+  return false;
+}
+
+function englishGroupType(text){
+  var t = String(text || '');
+  if (/true[ \t-]*or[ \t-]*false|judge|judgement|判断|对错/i.test(t)) return 'judge';
+  if (/multiple|multi[ \t-]*choice|more[ \t]+than[ \t]+one|多选|多项|不定项/i.test(t)) return 'multi';
+  if (/single[ \t-]*choice|choose[ \t]+the[ \t]+(?:correct|right|best)|单选|单项/i.test(t)) return 'single';
+  return null;
+}
+
+function isGroupHeadingLine(text){
+  var t = String(text || '').trim();
+  if (!t || t.length > 90) return false;
+  if (RE_EN_GROUP.test(t)) return true;
+  if (RE_EN_SECTION.test(t) && /choice|answer|question|true[ \t-]*or[ \t-]*false|选择|判断/i.test(t)) return true;
+  var m = RE_SECTION.exec(t);
+  if (m && isSectionLine(t, m)) return true;
+  return false;
+}
+
+function parseUnnumberedQuestions(raw, opts){
+  opts = opts || {};
+  var text = normalizeText(raw);
+  var lines = text.split('\n');
+  var blocks = [];
+  var preamble = [];
+  var problems = [];
+  var sectionType = opts.defaultType || 'single';
+  var current = null;
+  var pendingAnswer = false;
+  var i;
+
+  for (i = 0; i < lines.length; i++){
+    var t = lines[i].trim();
+    if (!t){ pendingAnswer = false; continue; }
+    if (isPageNumberLine(t)) continue;
+
+    /* 分组标题：Question Group one: Choose the Correct answer / 一、单项选择题 */
+    if (isGroupHeadingLine(t)){
+      var gt = englishGroupType(t);
+      if (gt) sectionType = gt;
+      else if (/第[ \t]*[一二三四五六七八九十百\d]{1,3}[ \t]*[章节部分]/.test(t)) sectionType = opts.defaultType || 'single';
+      pendingAnswer = false;
+      continue;
+    }
+
+    /* 答案行 / 解析行 */
+    var am = RE_ANS_HEAD.exec(t);
+    if (am){
+      var ansRest = (am[1] || '').trim();
+      if (!ansRest){
+        if (current) pendingAnswer = true;
+        continue;
+      }
+      var letters = leadingAnswerLetters(ansRest);
+      if (letters){
+        if (current){
+          current.ownAnswer = (current.ownAnswer || '') + letters;
+          var tail = ansRest.replace(/^[A-Ha-h][A-Ha-h \t,，、;；/／]*/, '');
+          if (tail && /解析|分析|讲解/.test(tail)){
+            tail = tail.replace(/^[\s。；;，,、:：]+/, '')
+              .replace(/^【?\s*(?:解析|答案解析|试题解析|分析|讲解)\s*】?\s*[:：]?\s*/, '');
+            if (tail) current.analysis = ((current.analysis || '') + ' ' + tail).trim();
+          }
+        }
+        pendingAnswer = false;
+        continue;
+      }
+      pendingAnswer = false;
+      continue;
+    }
+    var nm = RE_ANALYSIS_HEAD.exec(t);
+    if (nm){
+      if (current) current.analysis = ((current.analysis || '') + ' ' + (nm[1] || '').trim()).trim();
+      pendingAnswer = false;
+      continue;
+    }
+    if (pendingAnswer && current){
+      var l2 = leadingAnswerLetters(t);
+      if (l2 && /^[A-Ha-h \t,，、;；/／]+$/.test(t)){
+        current.ownAnswer = (current.ownAnswer || '') + l2;
+        pendingAnswer = false;
+        continue;
+      }
+      pendingAnswer = false;
+    }
+
+    var st = stripAnswerMarker(t);
+    var body = st.text;
+    if (!body) continue;
+
+    if (looksLikeStemLine(body)){
+      current = {
+        num: blocks.length + 1,
+        stem: body,
+        options: [],
+        ownAnswer: '',
+        analysis: '',
+        sectionType: sectionType
+      };
+      blocks.push(current);
+      continue;
+    }
+
+    if (!current){
+      preamble.push(t);
+      continue;
+    }
+
+    /* 选项：原文本已带 A. / A、 / (A) 时先去掉，避免生成后出现 “A. A. …” */
+    var optText = body.replace(RE_OPT_LABEL_ANY, '').trim();
+    if (!optText) optText = body;
+    current.options.push({ text: optText, marked: st.marked });
+  }
+
+  if (!blocks.length) return null;
+
+  var out = [];
+  for (var b = 0; b < blocks.length; b++){
+    var blk = blocks[b];
+    out.push((b + 1) + '. ' + blk.stem);
+    var usableOpts = blk.options.length >= 2;
+    if (usableOpts){
+      if (blk.options.length > LETTERS.length){
+        problems.push({ num: b + 1, msg: '检测到 ' + blk.options.length + ' 个选项，超过上限，已保留前 ' + LETTERS.length + ' 个' });
+      }
+      for (var oi = 0; oi < blk.options.length && oi < LETTERS.length; oi++){
+        out.push(LETTERS[oi] + '. ' + blk.options[oi].text);
+      }
+    }
+    var ans = '';
+    var rawAns = String(blk.ownAnswer || '').toUpperCase();
+    for (var ai = 0; ai < rawAns.length; ai++){
+      var ch = rawAns.charAt(ai);
+      if (ans.indexOf(ch) < 0) ans += ch;
+    }
+    if (usableOpts){
+      for (var mi = 0; mi < blk.options.length && mi < LETTERS.length; mi++){
+        if (blk.options[mi].marked && ans.indexOf(LETTERS[mi]) < 0) ans += LETTERS[mi];
+      }
+    }
+    if (ans){
+      ans = ans.split('').sort().join('');
+      out.push('答案：' + ans);
+    }
+    if (blk.analysis) out.push('解析：' + blk.analysis);
+    out.push('');
+  }
+
+  var res = parseQuestionText(out.join('\n'), {
+    defaultType: opts.defaultType || 'single',
+    __noUnnumbered: true
+  });
+  res.titleHint = preamble.length ? preamble[0] : '';
+  res.problems = problems.concat(res.problems);
+  if (res.questions.length !== blocks.length){
+    res.warnings.push('自动分段识别到 ' + blocks.length + ' 题，按题型解析得到 ' + res.questions.length + ' 题；请检查原文是否混有特殊符号。');
+  }
+  res.autoNumbered = true;
+  return res;
 }
 
 /* ------------------------------------------------------------------ */
@@ -979,6 +1190,84 @@ function normalizeSettings(src){
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* 已生成的检测页 HTML → 题库（重新导入编辑）                          */
+/* ------------------------------------------------------------------ */
+function extractQuizDataFromHtml(html){
+  var s = String(html || '');
+  if (!s || s.indexOf('quiz-data') < 0) return null;
+  var m = /<script[^>]*\bid[ \t]*=[ \t]*["']?quiz-data["']?[^>]*>([\s\S]*?)<\/script>/i.exec(s);
+  if (!m) return null;
+  var body = m[1].replace(/^\s+|\s+$/g, '');
+  if (!body) return null;
+  var data;
+  try{ data = JSON.parse(body); }catch(e){ return null; }
+  if (!data || !Array.isArray(data.questions) || !data.questions.length) return null;
+  return data;
+}
+
+/* 把生成页内嵌数据还原成 Builder 题库结构（可直接交给 loadAll） */
+function quizPayloadToBank(data){
+  if (!data || !Array.isArray(data.questions)) return null;
+  var questions = [];
+  var skipped = 0;
+  data.questions.forEach(function(q){
+    if (!q || typeof q !== 'object'){ skipped++; return; }
+    var rawOpts = Array.isArray(q.options) ? q.options : [];
+    var opts = rawOpts.slice(0, 8).map(function(o){ return String(o == null ? '' : o); });
+    while (opts.length < 2) opts.push('');
+    var answer = (Array.isArray(q.answer) ? q.answer : []).map(function(x){ return parseInt(x, 10); })
+      .filter(function(x){ return !isNaN(x); });
+    questions.push(makeQuestion({
+      type: q.type,
+      stem: q.stem,
+      options: opts,
+      answer: answer,
+      analysis: q.analysis,
+      images: q.images,
+      srcNum: q.srcNum
+    }));
+  });
+  if (!questions.length) return null;
+
+  var assets = Object.create(null);
+  if (data.assets && typeof data.assets === 'object'){
+    Object.keys(data.assets).forEach(function(id){
+      var a = data.assets[id];
+      if (a && typeof a.src === 'string' && /^data:image\//.test(a.src)){
+        assets[id] = {
+          id: id,
+          key: a.key || hashStr(a.src.slice(0, 2000) + a.src.length),
+          src: a.src,
+          name: String(a.name || ''),
+          w: a.w || 0,
+          h: a.h || 0,
+          bytes: a.bytes || Math.round(a.src.length * 0.75)
+        };
+      }
+    });
+  }
+
+  var settings = {};
+  if (data.settings && typeof data.settings === 'object'){
+    try{ settings = JSON.parse(JSON.stringify(data.settings)); }catch(e){ settings = {}; }
+  }
+  if (data.theme) settings.theme = data.theme;
+
+  return {
+    format: DATA_FORMAT,
+    meta: {
+      title: String(data.title || ''),
+      subtitle: String(data.subtitle || ''),
+      footer: String(data.footer || '')
+    },
+    settings: settings,
+    questions: questions,
+    assets: assets,
+    skipped: skipped
+  };
+}
+
 function loadAll(data, silent){
   if (!data || !Array.isArray(data.questions)) {
     if (!silent) toast('文件格式不正确：缺少 questions 数组', 'err');
@@ -1087,5 +1376,10 @@ window.__builder = {
   collectAll: collectAll,
   loadAll: loadAll,
   saveDraft: saveDraftNow,
-  Assets: Assets
+  Assets: Assets,
+  parseUnnumberedQuestions: parseUnnumberedQuestions,
+  stripAnswerMarker: stripAnswerMarker,
+  looksLikeStemLine: looksLikeStemLine,
+  extractQuizDataFromHtml: extractQuizDataFromHtml,
+  quizPayloadToBank: quizPayloadToBank
 };

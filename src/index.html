@@ -55,13 +55,13 @@
         </svg>
       </div>
       <div class="hero-copy">
-        <h1><span class="grad">题目检测生成器</span><span class="ver">V 1.11.1</span></h1>
-        <p class="lead">导入题目文本，或直接读取带图片的 Word（DOCX）／文字版 PDF／网页；校对答案后一键生成可离线使用的自测页面。全程只在本机浏览器完成，不联网、不上传。</p>
+        <h1><span class="grad">题目检测生成器</span><span class="ver">V 1.12.0</span></h1>
+        <p class="lead">导入题目文本，或直接读取带图片的 Word（DOCX）／文字版 PDF／网页；没有题号和选项字母的题库也能按行自动分段；之前生成的检测页 HTML 可以重新导入继续改题。校对答案后一键生成可离线使用的自测页面。全程只在本机浏览器完成，不联网、不上传。</p>
         <div class="tagline">
           <span class="pill"><span class="dot"></span>纯离线单文件</span>
           <span class="pill g"><span class="dot"></span>TXT · DOCX · PDF · HTML</span>
-          <span class="pill v"><span class="dot"></span>题干 / 选项图片</span>
-          <span class="pill o"><span class="dot"></span>练习 + 考试双模式</span>
+          <span class="pill v"><span class="dot"></span>无题号题目自动编号</span>
+          <span class="pill o"><span class="dot"></span>检测页 HTML 回导</span>
         </div>
       </div>
       <div class="hero-tools">
@@ -115,6 +115,22 @@
           <li>图片会自动压缩（最长边约 1400px）后写入题库，避免草稿超过浏览器存储上限。</li>
         </ul>
 
+        <h4>没有题号 / 选项字母的题库（1.12 新增）</h4>
+        <ul>
+          <li>题干每行一个、选项每行一个的题库，不需要自己加题号或 A/B/C/D：工具会按换行自动分段，并补全题号和选项字母。</li>
+          <li>题干按行尾特征识别：行内有填空横线 <code>______</code>、行尾是空括号 <code>（ ）</code> 或问号。</li>
+          <li>正确选项用行首的 <code>【</code> 标记，例如 <code>【集线器</code>；多个选项都带 <code>【</code> 会自动判为多选题。</li>
+          <li>也支持其它标记写法：<code>√</code> / <code>✓</code> / <code>✔</code> / <code>●</code> / <code>◆</code> / <code>★</code> / <code>※</code> 前缀或后缀、<code>（答案）</code> / <code>(答案)</code> / <code>[答案]</code> 后缀，以及选项后另起一行写 <code>答案：B</code>、<code>解析：…</code>。</li>
+          <li>英文分组标题（如 <code>Question Group one: Choose the Correct answer</code>）会自动识别为分组，不会并进题目；出现 Multiple / True or False 等字样时自动切换多选 / 判断题。</li>
+        </ul>
+
+        <h4>重新导入之前生成的检测页（1.12 新增）</h4>
+        <ul>
+          <li>在①页面点「导入文件」选择之前生成的检测页 <code>.html</code>（或把文件拖进题目输入框），工具会直接还原题目、答案、解析和图片，进入②就能改选项、补答案、加新题。</li>
+          <li>也可以把检测页的 HTML 源码整段粘贴到题目输入框后点「解析题目」，效果相同。</li>
+          <li>勾选「追加到现有题库」时，导入的题目会追加在原题库后面；不勾选则替换当前题库（会先确认）。</li>
+        </ul>
+
         <h4>支持的题目格式（混着用也行）</h4>
 <pre>1. 采用集中式控制策略的网络拓扑结构是（ ）。
 A. 总线型
@@ -162,7 +178,7 @@ D. 有助于国际化标准
     </details>
 
     <div class="card">
-      <h2><span class="ico">📥</span>导入题目 <span class="sub">粘贴文本，或选择 TXT / DOCX / PDF / HTML 文件</span></h2>
+      <h2><span class="ico">📥</span>导入题目 <span class="sub">粘贴文本，或选择 TXT / DOCX / PDF / HTML 文件（也支持回导检测页 HTML）</span></h2>
 
       <div class="field">
         <div class="row tight" style="margin-bottom:9px">
@@ -175,7 +191,7 @@ D. 有助于国际化标准
           <button type="button" class="btn sm dgr" id="btnClearInput">清空</button>
           <input type="file" id="fileInput" accept=".txt,.md,.text,.csv,.docx,.pdf,.html,.htm,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/html" style="display:none">
         </div>
-        <textarea id="rawInput" class="mono" rows="14" placeholder="把题目文本粘贴到这里……&#10;&#10;可以直接粘贴从 Word / 网页复制的文字，或点上方「导入文件」选择 DOCX / 文字版 PDF（自动带图片）。题干和选项里也可以直接粘贴截图。"></textarea>
+        <textarea id="rawInput" class="mono" rows="14" placeholder="把题目文本粘贴到这里……&#10;&#10;可以直接粘贴从 Word / 网页复制的文字，或点上方「导入文件」选择 DOCX / 文字版 PDF（自动带图片）。&#10;没有题号、没有 A/B/C 的题库也可以直接粘贴（题干/选项各占一行，正确选项用【标出）。&#10;也可以选择/粘贴之前生成的检测页 HTML 来继续改题。"></textarea>
         <div class="import-status" id="importStatus"><span class="spinner"></span><span id="importStatusText">正在处理…</span></div>
         <p class="hint" id="fileHint">未选择文件。读取本地文件不会上传到任何地方；TXT 若乱码，把编码切到 GBK 再选一次。DOCX / PDF / HTML 会自动读取。</p>
       </div>
@@ -377,7 +393,7 @@ D. 有助于国际化标准
   </section>
 
   <div class="foot">
-    题目检测生成器 · V1.11.1 · 离线单文件工具 · 数据不出本机
+    题目检测生成器 · V1.12.0 · 离线单文件工具 · 数据不出本机
     <div class="kbd-hint">TXT / DOCX / PDF / HTML 导入 · 图片题干与选项 · Liquid Glass UI</div>
   </div>
 </div>

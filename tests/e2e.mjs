@@ -5,8 +5,31 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const port = 9333;
+
+/* 自动寻找本机 Chrome / Edge；可用环境变量 CHROME_PATH 指定路径 */
+function findBrowser() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    process.env.EDGE_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/microsoft-edge'
+  ];
+  return candidates.find(p => p && fs.existsSync(p)) || '';
+}
+const chrome = findBrowser();
+if (!chrome) {
+  console.error('未找到 Chrome / Edge，请设置环境变量 CHROME_PATH 指向浏览器可执行文件');
+  process.exit(1);
+}
+const port = Number(process.env.E2E_PORT || 9333);
 const profile = path.join(os.tmpdir(), 'dsh-quiz-e2e-' + process.pid);
 const shotDir = path.join(root, 'tests', '.tmp', 'shots');
 fs.mkdirSync(shotDir, { recursive: true });
@@ -496,6 +519,200 @@ D.转为封闭选区`)}; document.querySelector('#btnParse').click();`);
   })()`);
   check('深色主题生效', darkInfo.dark && /rgb\(7, 11, 20\)/.test(darkInfo.bg), JSON.stringify(darkInfo));
   await screenshot('quiz-dark.png');
+
+  // ===== V1.12：无题号 / 无选项字母题库自动识别（样例 DOCX） =====
+  const SAMPLE_ANS = ['C','D','C','D','C','D','B','A','D','B','D','D','B','A','B','D','B','B','C','C','B','D','A','B','C','ACD','BCD','BCD','ABC','AD','ABC','CD'];
+  await navigate(builderUrl);
+  await sleep(300);
+  await evaljs(`(() => { document.querySelector('#rawInput').value=''; document.querySelector('#answerInput').value=''; })()`);
+  const unDoc = await cdp.send('DOM.getDocument', { depth: -1 });
+  const unInput = await cdp.send('DOM.querySelector', { nodeId: unDoc.root.nodeId, selector: '#fileInput' });
+  await cdp.send('DOM.setFileInputFiles', { files: [path.join(root, 'tests', 'fixtures', '未编号题库示例.docx')], nodeId: unInput.nodeId });
+  await waitFor(`document.querySelector('#rawInput').value.includes('共享式网络中')`, 25000, '无序号样例 DOCX 导入');
+  await evaljs('document.querySelector("#btnParse").click()');
+  await sleep(700);
+  const unnum = await evaljs(`(() => { const qs=__builder.state.questions; return {
+    n: qs.length,
+    ans: qs.map(q=>q.answer.map(i=>'ABCDEFGH'[i]).join('')),
+    types: qs.map(q=>q.type),
+    opts0: qs[0] && qs[0].options,
+    report: document.querySelector('#parseReport').textContent,
+    title: __builder.state.meta.title
+  }; })()`);
+  check('无序号 DOCX 自动识别 32 题', unnum.n === 32, JSON.stringify({ n: unnum.n, report: String(unnum.report).slice(0, 200) }));
+  check('无序号 DOCX 按【标记识别全部答案', JSON.stringify(unnum.ans) === JSON.stringify(SAMPLE_ANS), JSON.stringify(unnum.ans));
+  check('无序号 DOCX 选项与多选类型正确',
+    JSON.stringify(unnum.opts0) === JSON.stringify(['路由器', '交换机', '集线器', '中继器']) &&
+    unnum.types.filter(t => t === 'multi').length === 7 && unnum.types.filter(t => t === 'single').length === 25,
+    JSON.stringify({ opts0: unnum.opts0, types: unnum.types }));
+  check('无序号 DOCX 报告说明自动分段', /自动分段/.test(unnum.report), String(unnum.report).slice(0, 160));
+  check('无序号样例标题不取英文分组标题', !/Question Group/i.test(unnum.title || ''), unnum.title);
+
+  // ===== V1.12：导出主题（森林绿）+ 检测页 HTML 回导 =====
+  await evaljs(`(() => {
+    document.querySelector('[data-tab=gen]').click();
+    const sel = document.querySelector('#gTheme');
+    sel.value = 'green'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    __builder.state.meta.title = '无序号样例题库';
+    __builder.state.settings.mode = 'both';
+    __builder.state.settings.shuffleO = true;
+    __builder.state.settings.shuffleQ = false;
+    __builder.state.settings.persist = true;
+  })()`);
+  await sleep(150);
+  check('主题下拉选择写入设置与生成数据', await evaljs(`__builder.state.settings.theme === 'green' && __builder.buildPayload().theme === 'green'`));
+  const sampleQuizHtml = await evaljs('__builder.buildQuizHtml()');
+  const sampleQuizOut = path.join(root, 'tests', '.tmp', 'generated-quiz-sample.html');
+  fs.writeFileSync(sampleQuizOut, sampleQuizHtml, 'utf8');
+  await navigate(pathToFileURL(sampleQuizOut).href);
+  await sleep(400);
+  const sampleQuizView = await evaljs(`(() => { const cs=getComputedStyle(document.documentElement); return {
+    cards: document.querySelectorAll('.card').length,
+    accent: cs.getPropertyValue('--accent').trim(),
+    bg: getComputedStyle(document.body).backgroundColor
+  }; })()`);
+  check('导出页 32 题且森林绿主题生效',
+    sampleQuizView.cards === 32 && sampleQuizView.accent === '#0f9d63' && /rgb\(237, 248, 243\)/.test(sampleQuizView.bg),
+    JSON.stringify(sampleQuizView));
+
+  // 模拟旧版 Edge 92：自动进入流畅模式后主题仍应生效（原先进流畅模式会被硬编码蓝色覆盖）
+  await cdp.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/92.0.4515.159 Safari/537.36 Edg/92.0.902.67' });
+  await navigate(pathToFileURL(sampleQuizOut).href);
+  await sleep(400);
+  const liteGreen = await evaljs(`(() => { const cs=getComputedStyle(document.documentElement); const bs=getComputedStyle(document.body); return {
+    lite: document.documentElement.classList.contains('perf-lite'),
+    accent: cs.getPropertyValue('--accent').trim(),
+    soft: cs.getPropertyValue('--soft').trim(),
+    bgImg: bs.backgroundImage
+  }; })()`);
+  check('Edge 92 流畅模式下森林绿主题仍然生效',
+    liteGreen.lite && liteGreen.accent === '#0f9d63' && liteGreen.soft === '#eff9f4' && /rgb\(237, 248, 243\)/.test(liteGreen.bgImg),
+    JSON.stringify(liteGreen));
+  await cdp.send('Emulation.setUserAgentOverride', { userAgent: '' });
+
+  await navigate(builderUrl);
+  await sleep(400);
+  await evaljs('window.confirm = () => true;');   // 回导替换题库时会有确认弹窗
+  const reDoc = await cdp.send('DOM.getDocument', { depth: -1 });
+  const reInput = await cdp.send('DOM.querySelector', { nodeId: reDoc.root.nodeId, selector: '#fileInput' });
+  await cdp.send('DOM.setFileInputFiles', { files: [sampleQuizOut], nodeId: reInput.nodeId });
+  await waitFor(`/识别并导入\\s*32\\s*题/.test(document.querySelector('#parseReport').textContent)`, 15000, '检测页 HTML 回导');
+  const reimport = await evaljs(`(() => { const B=__builder; const qs=B.state.questions; return {
+    n: qs.length, ans: qs.map(q=>q.answer.map(i=>'ABCDEFGH'[i]).join('')), theme: B.state.settings.theme,
+    shuffleO: B.state.settings.shuffleO, title: B.state.meta.title, opts0: qs[0] && qs[0].options,
+    report: document.querySelector('#parseReport').textContent
+  }; })()`);
+  check('检测页 HTML 回导 32 题与全部答案',
+    reimport.n === 32 && JSON.stringify(reimport.ans) === JSON.stringify(SAMPLE_ANS), JSON.stringify({ n: reimport.n, ans: reimport.ans }));
+  check('检测页回导保留标题 / 主题 / 乱序设置',
+    reimport.title === '无序号样例题库' && reimport.theme === 'green' && reimport.shuffleO === true,
+    JSON.stringify({ title: reimport.title, theme: reimport.theme, shuffleO: reimport.shuffleO }));
+  check('检测页回导选项完整', JSON.stringify(reimport.opts0) === JSON.stringify(['路由器', '交换机', '集线器', '中继器']), JSON.stringify(reimport.opts0));
+
+  // 回导后改选项 + 新增题目，重新生成应包含改动
+  await evaljs(`(() => {
+    const card = document.querySelector('.qedit');
+    const inp = card.querySelector('.optrow [data-field=opt]');
+    inp.value = '路由器（回导后修改）'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#btnAddQ').click();
+  })()`);
+  await sleep(500);
+  const afterEdit = await evaljs(`(() => { const B=__builder; const last=B.state.questions[B.state.questions.length-1];
+    last.stem='新增题目：1+1=______。'; last.options=['1','2','3','4']; last.answer=[1];
+    const html=B.buildQuizHtml();
+    return { n:B.state.questions.length, modified:B.state.questions[0].options[0], hasNew: html.includes('新增题目：1+1') && html.includes('路由器（回导后修改）') }; })()`);
+  check('回导后可改选项并新增题目', afterEdit.n === 33 && afterEdit.modified === '路由器（回导后修改）' && afterEdit.hasNew, JSON.stringify(afterEdit));
+
+  // 带图片的检测页回导（quizOut 来自前面的图片题 DOCX 生成）
+  await navigate(builderUrl);
+  await sleep(350);
+  await evaljs('window.confirm = () => true;');
+  const riDoc = await cdp.send('DOM.getDocument', { depth: -1 });
+  const riInput = await cdp.send('DOM.querySelector', { nodeId: riDoc.root.nodeId, selector: '#fileInput' });
+  await cdp.send('DOM.setFileInputFiles', { files: [quizOut], nodeId: riInput.nodeId });
+  await waitFor(`/识别并导入/.test(document.querySelector('#parseReport').textContent)`, 15000, '图片检测页 HTML 回导');
+  const reimportImg = await evaljs(`(() => { const qs=__builder.state.questions; return {
+    n: qs.length,
+    imgs: qs.reduce((s,q)=>s+q.images.length,0),
+    assets: Object.keys(__builder.state.assets).length,
+    thumbs: document.querySelectorAll('.qedit .thumb img').length,
+    report: document.querySelector('#parseReport').textContent.slice(0, 80)
+  }; })()`);
+  check('带图片检测页回导保留题目与图片',
+    reimportImg.n === 2 && reimportImg.imgs >= 3 && reimportImg.assets >= 3 && reimportImg.thumbs >= 3,
+    JSON.stringify(reimportImg));
+
+  // ===== V1.12：重新生成时勾选选项乱序必须生效（不被上一次未乱序的进度覆盖） =====
+  await navigate(builderUrl);
+  await sleep(300);
+  await evaljs(`(() => { const B=__builder;
+    B.state.questions = [
+      B.makeQuestion({ type:'single', stem:'Q1 stem', options:['甲','乙','丙','丁'], answer:[0] }),
+      B.makeQuestion({ type:'single', stem:'Q2 stem', options:['A1','B1','C1','D1'], answer:[2] }),
+      B.makeQuestion({ type:'single', stem:'Q3 stem', options:['甲1','乙1','丙1','丁1'], answer:[3] })
+    ];
+    B.state.settings.mode='both'; B.state.settings.shuffleQ=false; B.state.settings.shuffleO=false;
+    B.state.settings.persist=true; B.state.meta.title='乱序回归';
+  })()`);
+  const noShufOut = path.join(root, 'tests', '.tmp', 'generated-noshuf.html');
+  fs.writeFileSync(noShufOut, await evaljs('__builder.buildQuizHtml()'), 'utf8');
+  await navigate(pathToFileURL(noShufOut).href);
+  await sleep(350);
+  await evaljs(`document.querySelector('.card .opt').click()`);   // 作答 → 写入旧进度
+  await sleep(300);
+  await navigate(builderUrl);
+  await sleep(300);
+  await evaljs(`(() => { const B=__builder;
+    B.state.questions = [
+      B.makeQuestion({ type:'single', stem:'Q1 stem', options:['甲','乙','丙','丁'], answer:[0] }),
+      B.makeQuestion({ type:'single', stem:'Q2 stem', options:['A1','B1','C1','D1'], answer:[2] }),
+      B.makeQuestion({ type:'single', stem:'Q3 stem', options:['甲1','乙1','丙1','丁1'], answer:[3] })
+    ];
+    B.state.settings.mode='both'; B.state.settings.shuffleQ=false; B.state.settings.shuffleO=false;
+    B.state.settings.persist=true; B.state.meta.title='乱序回归';
+    document.querySelector('[data-tab=gen]').click();
+  })()`);
+  await sleep(200);
+  await evaljs(`(() => { const cb=document.querySelector('#gShufO'); cb.checked = false; cb.click(); })()`);
+  check('勾选选项乱序会写入设置', await evaljs(`__builder.state.settings.shuffleO === true && __builder.buildPayload().settings.shuffleO === true`));
+  const shufOut = path.join(root, 'tests', '.tmp', 'generated-withshuf.html');
+  fs.writeFileSync(shufOut, await evaljs('__builder.buildQuizHtml()'), 'utf8');
+  await navigate(pathToFileURL(shufOut).href);
+  await sleep(400);
+  const shufView = await evaljs(`(() => {
+    const original = [['甲','乙','丙','丁'],['A1','B1','C1','D1'],['甲1','乙1','丙1','丁1']];
+    const cards = Array.from(document.querySelectorAll('.card'));
+    const opts = cards.map(c => Array.from(c.querySelectorAll('.opt')).map(o => o.querySelector('.tx').textContent));
+    const changed = opts.some((o, i) => JSON.stringify(o) !== JSON.stringify(original[i]));
+    const c0 = cards[0];
+    const right = Array.from(c0.querySelectorAll('.opt')).find(o => o.querySelector('.tx').textContent === '甲');
+    if (right) right.click();
+    return { changed, ok: c0.classList.contains('ok'), opts };
+  })()`);
+  check('重新生成勾选选项乱序后选项顺序变化', shufView.changed === true, JSON.stringify(shufView.opts));
+  check('乱序后判分仍指向正确选项', shufView.ok === true, JSON.stringify(shufView.opts));
+
+  // ===== V1.12：无序号样例 PDF（折行题干 / 跨页选项 / 纯数字选项） =====
+  await navigate(builderUrl);
+  await sleep(300);
+  await evaljs(`(() => { document.querySelector('#rawInput').value=''; document.querySelector('#answerInput').value=''; })()`);
+  const pdfDoc3 = await cdp.send('DOM.getDocument', { depth: -1 });
+  const pdfInput3 = await cdp.send('DOM.querySelector', { nodeId: pdfDoc3.root.nodeId, selector: '#fileInput' });
+  await cdp.send('DOM.setFileInputFiles', { files: [path.join(root, 'tests', 'fixtures', '未编号题库示例.pdf')], nodeId: pdfInput3.nodeId });
+  await waitFor(`document.querySelector('#rawInput').value.includes('共享式网络中')`, 45000, '无序号样例 PDF 导入');
+  await evaljs('document.querySelector("#btnParse").click()');
+  await sleep(900);
+  const pdfSample = await evaljs(`(() => { const qs=__builder.state.questions; return {
+    n: qs.length, ans: qs.map(q=>q.answer.map(i=>'ABCDEFGH'[i]).join('')),
+    opts2: qs[2] && qs[2].options, stem1: qs[1] && qs[1].stem, opts6: qs[6] && qs[6].options
+  }; })()`);
+  check('无序号 PDF 自动识别 32 题', pdfSample.n === 32, JSON.stringify({ n: pdfSample.n, opts2: pdfSample.opts2 }));
+  check('无序号 PDF 答案全部正确', JSON.stringify(pdfSample.ans) === JSON.stringify(SAMPLE_ANS), JSON.stringify(pdfSample.ans));
+  check('PDF 纯数字选项未被当成页码删除', JSON.stringify(pdfSample.opts2) === JSON.stringify(['50', '80', '100', '200']), JSON.stringify(pdfSample.opts2));
+  check('PDF 折行题干自动合并', String(pdfSample.stem1 || '').replace(/\s+/g, '').includes('关于中心节点的选择说法正确的是______。'), pdfSample.stem1);
+  check('PDF 跨页选项自动合并',
+    JSON.stringify(pdfSample.opts6) === JSON.stringify(['采用客户机/服务器模式', '中小型局域网易组建总线型拓扑结构网络', '中小型局域网又分为共享式和交换式局域网', '共享式网络用户共享带宽，交换式局域网用户独享带宽']),
+    JSON.stringify(pdfSample.opts6));
 
   // 移动端布局
   await cdp.send('Emulation.setDeviceMetricsOverride', {

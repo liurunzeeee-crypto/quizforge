@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V1.11 · 生成的检测页面样式（会被内联进单文件）
+   V1.12 · 生成的检测页面样式（会被内联进单文件）
    ========================================================================== */
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
@@ -32,8 +32,8 @@ body::before{
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:
     radial-gradient(900px 560px at 6% -10%, var(--accent-soft) 0%, transparent 62%),
-    radial-gradient(760px 520px at 98% 4%, rgba(123,97,255,.10) 0%, transparent 60%),
-    radial-gradient(860px 620px at 50% 112%, rgba(34,199,180,.10) 0%, transparent 62%),
+    radial-gradient(760px 520px at 98% 4%, var(--tint-1, rgba(123,97,255,.10)) 0%, transparent 60%),
+    radial-gradient(860px 620px at 50% 112%, var(--tint-2, rgba(34,199,180,.10)) 0%, transparent 62%),
     linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
 }
 .wrap{max-width:960px;margin:0 auto;padding:22px 16px 20px;min-width:0}
@@ -159,7 +159,7 @@ html.dark .head::after{opacity:.18}
 .card.ok{border-left-color:var(--ok);background:var(--ok-soft)}
 .card.bad{border-left-color:var(--bad);background:var(--bad-soft)}
 .card.hide{display:none}
-.card.cur .num{background:var(--accent-soft);border-color:rgba(10,132,255,.28);color:var(--accent-2)}
+.card.cur .num{background:var(--accent-soft);border-color:var(--accent-bd, rgba(10,132,255,.28));color:var(--accent-2)}
 .ct{display:flex;gap:9px;align-items:baseline;margin-bottom:12px;flex-wrap:wrap}
 .num{
   background:var(--soft);color:var(--ink2);font-weight:750;
@@ -317,10 +317,10 @@ html.dark .opt.ouch{color:#ffc4cc}
   .qimg{max-height:240px}
 }
 /* ---------- 流畅模式：旧版 Edge / 360 极速 / 低配集显 ---------- */
-html.perf-lite{--card:#fff;--soft:#f7faff;--shadow:none}
-html.perf-lite.dark{--card:#151c2c;--soft:#1b2436}
-html.perf-lite body{background:linear-gradient(180deg,#eef4fc 0%,#f7f4ff 60%,#eaf7f4 100%)}
-html.perf-lite.dark body{background:linear-gradient(180deg,#070b14 0%,#0a1020 55%,#070f16 100%)}
+/* 流畅模式只关毛玻璃和动画，主题色 / 背景必须继续跟随所选主题 */
+html.perf-lite{--card:var(--card-lite, #fff);--soft:var(--soft-lite, #f4f8ff);--shadow:none}
+html.perf-lite body{background:linear-gradient(180deg,var(--bg) 0%,var(--bg-2) 60%,var(--bg) 100%)}
+html.perf-lite.dark{--card:var(--card-lite, #151c2c);--soft:var(--soft-lite, #1b2436)}
 html.perf-lite body::before,
 html.perf-lite .head::after,
 html.perf-lite .result::before{display:none!important}

@@ -18,7 +18,7 @@ npm test
 可选：
 
 ```bash
-npm run test:e2e   # 需要本机 Chrome；Windows 路径写死在 tests/e2e.mjs
+npm run test:e2e   # 需要本机 Chrome 或 Edge；自动探测，也可用 CHROME_PATH 指定浏览器路径
 npm run validate   # 需要 Python + lxml
 ```
 

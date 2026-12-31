@@ -3,7 +3,7 @@
 > 把 Word / 文字版 PDF 题库变成**可离线分发的单文件自测网页**：不装软件、不上传、不依赖网络。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.11.1-0a84ff.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.12.0-0a84ff.svg)](CHANGELOG.md)
 [![Single file](https://img.shields.io/badge/output-single%20HTML-0a84ff.svg)](#生成的文件)
 [![Offline](https://img.shields.io/badge/offline-100%25-149e5a.svg)](#隐私与离线)
 [![Live demo](https://img.shields.io/badge/demo-online-0a84ff.svg)](https://liurunzeeee-crypto.github.io/quizforge/)
@@ -51,6 +51,9 @@
 ## 功能
 
 - **多种导入**：`.docx`、文字版 `.pdf`、`.html`、`.txt` / `.md`，也支持直接粘贴文本。
+- **无序号题库自动编号**：题干以 `______` / 空括号 / 问号结尾、选项按行排列的题库，不需要题号和 A/B/C/D，导入后自动分段、补全题号和选项字母。
+- **答案标记自动识别**：选项行首 `【` 为正确答案标记（多个 `【` 自动判为多选）；同时支持 `√` `✓` `✔` `●` `◆` `★` `※` 前后缀、`（答案）` / `[答案]` 后缀、`答案：B` 行和 `解析：…`；英文分组标题（`Question Group one: Choose the Correct answer` 等）会自动识别为分组 / 题型提示。
+- **检测页 HTML 回导**：之前生成的检测页 `.html` 可以重新导入（选择文件或粘贴源码），自动还原题目、答案、解析、图片和生成设置，直接改选项、补题、加新题后重新生成。
 - **图片题自动提取**：
   - Word 里的图片按原位置变成 `[图1]`、`[图2]`；
   - 文字版 PDF 的内嵌图片按页面位置插回题干 / 选项；
@@ -109,6 +112,27 @@
 | 扫描版 PDF / 纯图片 | ❌ | — | 没有文字层，需要先 OCR |
 | `.doc`（老 Word） | — | — | 请先在 Word 里另存为 `.docx` |
 
+### 没有题号 / 没有选项字母的题库
+
+题干每行一个、选项每行一个的 Word / PDF 题库不需要手工加题号或 `A. B. C. D.`，工具会按行自动分段：
+
+```text
+Question Group one: Choose the Correct answer
+共享式网络中，采用______设备作为连接设备时，各用户共享带宽。
+路由器
+交换机
+【集线器
+中继器
+```
+
+- 题干按行尾特征识别：填空横线 `______`、行尾空括号 `（ ）` 或问号；
+- 选项按换行切分，默认按 A / B / C / D… 编号（最多 8 个）；
+- 行首 `【` 标记该选项是正确答案；同一题多个 `【` 会自动变为多选；
+- 也支持 `√` / `✓` / `✔` / `●` / `◆` / `★` / `※` 前缀或后缀、`（答案）` / `[答案]` 后缀，以及选项后另起一行写 `答案：B`、`解析：…`；
+- 英文分组标题如 `Question Group one: Choose the Correct answer` 会被识别为分组（含 Multiple / True or False 字样时自动切换多选 / 判断题），不会并进题目。
+
+> 无序号识别依赖上面的行尾特征；如果题干没有任何填空线 / 空括号 / 问号，建议先补上题号，或导入后在②中手动整理选项。
+
 ### 图片题是怎么工作的
 
 Word/PDF 里的图片会被转成 `[图1]`、`[图2]` 这样的标记，放在原来的题干或选项文字里。生成检测页面时，标记会被替换成压缩后的内嵌图片：
@@ -128,7 +152,8 @@ Word/PDF 里的图片会被转成 `[图1]`、`[图2]` 这样的标记，放在�
 - 图片、样式、脚本全部内嵌；
 - 不引用 CDN、字体、外部图片；
 - 双击即可离线打开；
-- 支持练习 / 考试模式、乱序、进度保存、答题卡、打印 / 存 PDF。
+- 支持练习 / 考试模式、乱序、进度保存、答题卡、打印 / 存 PDF；
+- 把生成好的检测页 `.html` 在①页面点「导入文件」重新选入（或拖进题目输入框），就能还原成可编辑的题库，继续改选项或加题后重新生成。
 
 > 本工具本身约 2.1MB（因为内嵌了 PDF.js 和中文 CMap）；生成出来的检测页面通常只有几十 KB，除非题目图片很多。
 
@@ -166,7 +191,7 @@ Word/PDF 里的图片会被转成 `[图1]`、`[图2]` 这样的标记，放在�
 ```bash
 npm run build          # 生成 dist/题目检测生成器.html
 npm test               # 解析器 + 解压单元测试
-npm run test:e2e       # 可选：真实 Chrome 端到端测试（Windows 路径需改）
+npm run test:e2e       # 可选：真实浏览器端到端测试（自动探测 Chrome / Edge，可用 CHROME_PATH 指定）
 npm run validate       # 可选：Python + lxml 检查构建产物
 ```
 
@@ -214,6 +239,7 @@ npm run validate       # 可选：Python + lxml 检查构建产物
 - [x] V1.10.1：Word 页码修复、GitHub Pages 在线预览、共创说明
 - [x] V1.11：流畅模式、旧版 Edge / 360 兼容、检测页描边修复
 - [x] V1.11.1：流畅模式覆盖全部毛玻璃、按真实帧率兜底识别
+- [x] V1.12：无序号题库自动编号与答案标记识别、检测页 HTML 回导、选项乱序与主题修复
 - [ ] 错题本导出 / 导入、成绩记录
 - [ ] Anki / CSV 导出
 - [ ] 更多题库模板与批量编辑

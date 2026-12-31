@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V1.11 · 文字版 PDF 自动导入（内嵌 PDF.js）
+   V1.12 · 文字版 PDF 自动导入（内嵌 PDF.js）
    - 提取文字 + 页面内嵌图片，按页面位置生成 [图N] 标记
    - 不处理扫描版 / OCR；扫描页会给出提示
    ========================================================================== */
@@ -151,6 +151,48 @@ function pdfBuildTextLines(items){
     l.text = text.replace(/\s{2,}/g, ' ').trim();
   }
   return lines.filter(function(l){ return l.text; });
+}
+
+/* 拼接 PDF 折行：中文直接相连，两侧都是英文/数字时补一个空格 */
+function pdfJoinText(a, b){
+  var left = String(a || ''), right = String(b || '');
+  if (!left) return right;
+  if (!right) return left;
+  var lc = left.charAt(left.length - 1), rc = right.charAt(0);
+  return left + (/[A-Za-z0-9]/.test(lc) && /[A-Za-z0-9]/.test(rc) ? ' ' : '') + right;
+}
+
+/* 段落折行合并：一行排到右侧页边距（接近页宽 - 左边距）时，
+   把紧跟着的下一行接回同一行。否则无序号题目会把折行误当成选项。 */
+function pdfJoinWrappedLines(lines, pageW){
+  if (!lines || lines.length < 2 || !(pageW > 0)) return lines;
+  var leftMargin = Infinity, i;
+  for (i = 0; i < lines.length; i++){
+    if (lines[i].left < leftMargin) leftMargin = lines[i].left;
+  }
+  if (!isFinite(leftMargin)) return lines;
+  var rightLimit = pageW - leftMargin;
+  var tol = 12;
+  var sorted = lines.slice().sort(function(a, b){ return (b.top - a.top) || (a.left - b.left); });
+  var out = [];
+  for (i = 0; i < sorted.length; i++){
+    var cur = sorted[i];
+    var curRight = cur.right;
+    var full = cur.left <= leftMargin + 4 && curRight >= rightLimit - tol && curRight <= rightLimit + 24;
+    if (full){
+      while (i + 1 < sorted.length){
+        var nxt = sorted[i + 1];
+        if (nxt.left > leftMargin + 4) break;
+        if (cur.top - nxt.top > Math.max(cur.h, nxt.h, 1) * 2.4) break;
+        cur.text = pdfJoinText(cur.text, nxt.text);
+        i++;
+        curRight = nxt.right;
+        if (!(curRight >= rightLimit - tol && curRight <= rightLimit + 24)) break;
+      }
+    }
+    out.push(cur);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -334,7 +376,7 @@ async function parsePdf(buffer, fileName, onProgress){
       var pageW = Math.abs(view[2] - view[0]);
       var pageH = Math.abs(view[3] - view[1]);
       var tc = await page.getTextContent({ normalizeWhitespace: true });
-      var lines = pdfBuildTextLines(tc.items);
+      var lines = pdfJoinWrappedLines(pdfBuildTextLines(tc.items), pageW);
       var pageTextLen = lines.map(function(l){ return l.text; }).join('').replace(/\s/g, '').length;
       var ops = await page.getOperatorList();
       var boxes = pdfCollectImageOps(ops);
@@ -375,13 +417,18 @@ async function parsePdf(buffer, fileName, onProgress){
       if (first.top > pg.pageH - 62) topCount[first.text] = (topCount[first.text] || 0) + 1;
       if (last.top < 72) bottomCount[last.text] = (bottomCount[last.text] || 0) + 1;
     });
-    var pageNoRe = /^(?:第?\s*\d{1,4}\s*页(?:\s*共\s*\d{1,4}\s*页)?|[-—–\s]*\d{1,4}[-—–\s]*)$/;
+    /* 页码过滤：带“第N页 / Page N / — N —”等装饰的任意位置都算页码；
+       纯数字只有出现在页面上下边缘（页眉 / 页脚区域）才当页码，避免把纯数字选项（50 / 80 / 100）删掉 */
+    var decorPageRe = /^(?:第\s*\d{1,4}\s*页.*|共\s*\d{1,4}\s*页.*|page\s*\d{1,4}.*|p\.?\s*\d{1,4}|[-—–]\s*\d{1,4}\s*[-—–])$/i;
+    var bareNumRe = /^\d{1,4}$/;
     pages.forEach(function(pg){
       pg.events = pg.events.filter(function(e){
         if (e.type !== 'text') return true;
         var t = e.text.trim();
         if (!t) return false;
-        if (pageNoRe.test(t)) return false;
+        var atEdge = e.top < 72 || e.top > pg.pageH - 62;
+        if (decorPageRe.test(t)) return false;
+        if (bareNumRe.test(t) && atEdge) return false;
         if (e.top > pg.pageH - 62 && topCount[t] >= 2) return false;
         if (e.top < 72 && bottomCount[t] >= 2) return false;
         return true;

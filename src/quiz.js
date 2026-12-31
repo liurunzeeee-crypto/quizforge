@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V1.11 · 生成的检测页面运行时
+   V1.12 · 生成的检测页面运行时
    （纯原生 JS，无外部依赖；图片从内嵌 data URL 读取）
    ========================================================================== */
 (function(){
@@ -115,14 +115,20 @@ var submitted = false;
 var filter = 'all';
 var current = 0;
 
-var STORE_KEY = 'quiz-progress:' + hash((DATA.title || '') + '|' + N + '|' +
-  QS.map(function(q){ return String(q.stem || '').slice(0, 30) + q.answer.join(''); }).join('~'));
+/* 进度键带上“乱序设置 + 选项内容”：重新生成时只要改了乱序开关或选项，
+   就会用新键重新开始，不会被上一次的排列（甚至是未乱序的旧排列）覆盖 */
+var SHUF_SIG = (S.shuffleQ ? 'Q' : '') + (S.shuffleO ? 'O' : '');
+var STORE_KEY = 'quiz-progress:' + hash((DATA.title || '') + '|' + N + '|' + SHUF_SIG + '|' +
+  QS.map(function(q){
+    return String(q.stem || '').slice(0, 30) + '[' + q.answer.join('') + '](' + (q.options || []).join('\u0001') + ')';
+  }).join('~'));
 
 function saveProgress(){
   if (!S.persist) return;
   try{
     localStorage.setItem(STORE_KEY, JSON.stringify({
-      v: 1,
+      v: 2,
+      shuf: SHUF_SIG,
       answers: answers,
       confirmed: confirmed,
       order: order,
@@ -152,6 +158,7 @@ function loadProgress(){
     if (!raw) return false;
     var d = JSON.parse(raw);
     if (!d || !Array.isArray(d.answers) || d.answers.length !== N) return false;
+    if (d.shuf !== undefined && d.shuf !== SHUF_SIG) return false;
 
     answers = d.answers.map(function(a, qi){
       if (!Array.isArray(a)) return null;
