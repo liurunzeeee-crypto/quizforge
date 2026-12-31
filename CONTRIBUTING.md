@@ -18,9 +18,12 @@ npm test
 可选：
 
 ```bash
-npm run test:e2e   # 需要本机 Chrome 或 Edge；自动探测，也可用 CHROME_PATH 指定浏览器路径
-npm run validate   # 需要 Python + lxml
+npm run test:e2e     # 需要本机 Chrome 或 Edge；自动探测，也可用 CHROME_PATH 指定浏览器路径
+npm run test:compat  # 兼容版端到端测试（模拟 Edge 92 缺失 API），并生成 docs/screenshots/compat-*.png
+npm run validate     # 需要 Python + lxml
 ```
+
+`npm run build` 会同时产出 `dist/题目检测生成器.html`（标准版）和 `dist/题目检测生成器-兼容版.html`。兼容版由 `src/compat.css`、`src/compat-quiz.css`、`src/compat-polyfills.js` 与构建脚本的若干变换组成，说明见 `docs/compat.md`。
 
 ## 提交 Issue
 

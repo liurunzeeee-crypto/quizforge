@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V1.12 · 生成的检测页面运行时
+   V1.13 · 生成的检测页面运行时
    （纯原生 JS，无外部依赖；图片从内嵌 data URL 读取）
    ========================================================================== */
 (function(){
@@ -746,6 +746,7 @@ function perfVerdict(deltas){
   return median >= 28 || (median >= 20 && ratio >= 1.8);
 }
 function autoDetectPerf(){
+  if (document.documentElement.classList.contains('compat')) return;  /* 兼容版：静态皮肤，无需探测 */
   if (explicitPerf()) return;
   if (document.documentElement.classList.contains('perf-lite')) return;
   try{ if (localStorage.getItem(PERF_KEY)) return; }catch(e){}

@@ -55,7 +55,7 @@
         </svg>
       </div>
       <div class="hero-copy">
-        <h1><span class="grad">题目检测生成器</span><span class="ver">V 1.12.0</span></h1>
+        <h1><span class="grad">题目检测生成器</span><span class="ver">V 1.13.0</span></h1>
         <p class="lead">导入题目文本，或直接读取带图片的 Word（DOCX）／文字版 PDF／网页；没有题号和选项字母的题库也能按行自动分段；之前生成的检测页 HTML 可以重新导入继续改题。校对答案后一键生成可离线使用的自测页面。全程只在本机浏览器完成，不联网、不上传。</p>
         <div class="tagline">
           <span class="pill"><span class="dot"></span>纯离线单文件</span>
@@ -105,6 +105,13 @@
           <li>点「解析题目」→ 在②中核对答案、补齐图片 → 到③生成并下载独立 HTML。</li>
         </ul>
         <p class="perf-hint">旧版 Edge / 360 极速如果卡顿，点右上角的 ⚡ 开启流畅模式；它只是关闭毛玻璃和动画，不影响题目和生成结果。</p>
+
+        <h4>兼容版（旧电脑 / 旧版 Edge / 离线环境）</h4>
+        <ul>
+          <li>仓库同时提供 <code>dist/题目检测生成器-兼容版.html</code>：静态轻量皮肤（无毛玻璃、无动画），面向旧版 Edge 92、核显和完全离线的电脑，功能与标准版完全一致。</li>
+          <li>兼容版已补齐旧浏览器缺少的 <code>structuredClone</code> / <code>Object.hasOwn</code> 等 API，PDF 导入同样可用；它生成的检测页也自带静态皮肤。</li>
+          <li>标准版在旧版 Edge / 360 极速上会自动进入「流畅模式」，也可以点右上角 ⚡ 手动切换。</li>
+        </ul>
 
         <h4>图片题目（1.10 新增）</h4>
         <ul>
@@ -393,7 +400,7 @@ D. 有助于国际化标准
   </section>
 
   <div class="foot">
-    题目检测生成器 · V1.12.0 · 离线单文件工具 · 数据不出本机
+    题目检测生成器 · V1.13.0 · 离线单文件工具 · 数据不出本机
     <div class="kbd-hint">TXT / DOCX / PDF / HTML 导入 · 图片题干与选项 · Liquid Glass UI</div>
   </div>
 </div>

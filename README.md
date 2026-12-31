@@ -3,7 +3,7 @@
 > 把 Word / 文字版 PDF 题库变成**可离线分发的单文件自测网页**：不装软件、不上传、不依赖网络。
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.12.0-0a84ff.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.13.0-0a84ff.svg)](CHANGELOG.md)
 [![Single file](https://img.shields.io/badge/output-single%20HTML-0a84ff.svg)](#生成的文件)
 [![Offline](https://img.shields.io/badge/offline-100%25-149e5a.svg)](#隐私与离线)
 [![Live demo](https://img.shields.io/badge/demo-online-0a84ff.svg)](https://liurunzeeee-crypto.github.io/quizforge/)
@@ -89,6 +89,18 @@
 
 > 正式版本建议从 **Releases** 下载（后续会附在 Release 附件里）。  
 > 生成的自测页面也是单个 HTML，可以直接发给学生，或者拷到 U 盘 / 机房电脑。
+
+### 方式三：兼容版（旧电脑 / 旧版 Edge / 离线环境）
+
+如果电脑比较旧（例如 Windows 10 + Edge 92、只有集成显卡、完全断网），直接用 **`dist/题目检测生成器-兼容版.html`**：
+
+- 同样是单文件、零外链，双击即可用，**不需要 Node.js 或安装任何东西**；
+- 视觉换成**静态轻量皮肤**：实色卡片 + 静态渐变背景 + 细边框，关闭毛玻璃、动态极光与动画，核显上也能流畅滚动；
+- 自动补齐旧内核缺少的 API（`structuredClone` / `Object.hasOwn` / `findLast` 等），PDF 导入不会因浏览器版本报错；
+- 功能与标准版完全一致，生成的检测页同样是静态皮肤，五套主题都保留，浅色 / 深色都可用；
+- 线上镜像：<https://liurunzeeee-crypto.github.io/quizforge/compat.html>。
+
+详细的体检报告对照、适配清单和截图见 **[docs/compat.md](docs/compat.md)**。
 
 ### 第一次用
 
@@ -189,19 +201,20 @@ Word/PDF 里的图片会被转成 `[图1]`、`[图2]` 这样的标记，放在�
 需要 Node.js 20+；**不需要 `npm install`**，项目没有 npm 依赖，PDF.js 已放在 `vendor/pdfjs/`。
 
 ```bash
-npm run build          # 生成 dist/题目检测生成器.html
-npm test               # 解析器 + 解压单元测试
-npm run test:e2e       # 可选：真实浏览器端到端测试（自动探测 Chrome / Edge，可用 CHROME_PATH 指定）
+npm run build          # 生成 dist/题目检测生成器.html 与 dist/题目检测生成器-兼容版.html
+npm test               # 解析器 + 解压 + 兼容版单元测试（无需浏览器）
+npm run test:e2e       # 可选：标准版真实浏览器端到端测试（自动探测 Chrome / Edge，可用 CHROME_PATH 指定）
+npm run test:compat    # 可选：兼容版端到端测试（模拟 Edge 92 缺失 API，并输出 docs 截图）
 npm run validate       # 可选：Python + lxml 检查构建产物
 ```
 
 构建过程：
 
-1. `src/index.html` + `src/builder.css` → Builder 外壳；
-2. `src/app-*.js` → Builder 运行时；
-3. `src/quiz.html` + `src/quiz.css` + `src/quiz.js` → 生成页面模板；
+1. `src/index.html` + `src/builder.css`（兼容版再追加 `src/compat.css`）→ Builder 外壳；
+2. `src/app-*.js` → Builder 运行时（兼容版还会在 PDF.js 之前注入 `src/compat-polyfills.js`）；
+3. `src/quiz.html` + `src/quiz.css`（兼容版再追加 `src/compat-quiz.css`）+ `src/quiz.js` → 生成页面模板；
 4. `vendor/pdfjs/*` → 内嵌 PDF.js + worker + 中文 CMap；
-5. 全部装进 `dist/题目检测生成器.html`。
+5. 全部装进 `dist/题目检测生成器.html` 和 `dist/题目检测生成器-兼容版.html`。
 
 ---
 
@@ -212,6 +225,9 @@ npm run validate       # 可选：Python + lxml 检查构建产物
 ├─ src/                     # Builder 源码
 │  ├─ index.html            # 外壳
 │  ├─ builder.css           # Liquid Glass UI
+│  ├─ compat.css            # 兼容版静态轻量皮肤（仅 html.compat 生效）
+│  ├─ compat-quiz.css       # 兼容版生成页皮肤
+│  ├─ compat-polyfills.js   # 兼容版旧内核 API 补齐
 │  ├─ app-core.js           # 状态 / 题库模型 / 解析器 / 草稿
 │  ├─ app-import.js         # DOCX / HTML / 图片导入
 │  ├─ app-pdf.js            # 文字版 PDF 导入（PDF.js）
@@ -220,10 +236,11 @@ npm run validate       # 可选：Python + lxml 检查构建产物
 │  ├─ quiz.css
 │  └─ quiz.js
 ├─ scripts/build.mjs        # 单文件构建脚本
-├─ tests/                   # 单元测试 / E2E / 校验
+├─ tests/                   # 单元测试 / E2E / 兼容版测试 / 校验
 ├─ vendor/pdfjs/            # PDF.js 3.11.174（Apache-2.0）
-├─ dist/                    # 构建产物（单文件 HTML）
-├─ docs/screenshots/        # README 截图
+├─ dist/                    # 构建产物：标准版 + 兼容版单文件 HTML
+├─ docs/screenshots/        # README 与兼容版文档截图
+├─ docs/compat.md           # 兼容版说明（对应环境体检报告）
 ├─ examples/                # 自编示例题库
 ├─ LICENSE                  # MIT（本项目代码）
 ├─ NOTICE                   # PDF.js 等第三方声明
@@ -240,6 +257,7 @@ npm run validate       # 可选：Python + lxml 检查构建产物
 - [x] V1.11：流畅模式、旧版 Edge / 360 兼容、检测页描边修复
 - [x] V1.11.1：流畅模式覆盖全部毛玻璃、按真实帧率兜底识别
 - [x] V1.12：无序号题库自动编号与答案标记识别、检测页 HTML 回导、选项乱序与主题修复
+- [x] V1.13：独立兼容版（静态轻量皮肤、旧内核 API 补齐、深色对比度修正）
 - [ ] 错题本导出 / 导入、成绩记录
 - [ ] Anki / CSV 导出
 - [ ] 更多题库模板与批量编辑

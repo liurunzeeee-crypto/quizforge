@@ -1,0 +1,89 @@
+/* ==========================================================================
+   QuizForge 兼容版 · 生成的检测页皮肤（叠加在 quiz.css 之后，仅 html.compat 生效）
+   —— 主题变量沿用 THEMES；这里只把毛玻璃 / 动画换成静态实色层次
+   ========================================================================== */
+
+html.compat *,
+html.compat *::before,
+html.compat *::after{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+
+/* 页面底色：顶部柔光 + 主题渐变，其余为干净的主题底色 */
+html.compat body{
+  background-color:var(--bg);
+  background-image:
+    radial-gradient(880px 460px at 8% -12%, var(--accent-soft) 0%, transparent 62%),
+    radial-gradient(760px 440px at 98% -4%, var(--tint-1, rgba(91,91,246,.10)) 0%, transparent 60%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 46%, var(--bg) 100%);
+  background-repeat:no-repeat;
+  background-size:100% 1080px, 100% 1080px, 100% 100%;
+}
+html.compat body::before{display:none}
+
+/* 头部 / 工具条：实色卡片 + 顶部主题渐变 */
+html.compat .glass{
+  background:var(--card-lite, #fff);
+  border:1px solid var(--line);
+  box-shadow:0 14px 34px -28px rgba(15,23,42,.42);
+}
+html.compat .head{background:linear-gradient(135deg, var(--card-lite, #fff) 0%, var(--card-lite, #fff) 52%, var(--accent-soft) 100%)}
+html.compat .head::after{display:none}
+
+/* 题目卡片 */
+html.compat .card{
+  background:var(--card-lite, #fff);
+  border:1px solid var(--line);
+  box-shadow:0 12px 28px -26px rgba(15,23,42,.42);
+}
+html.compat .card:hover{box-shadow:0 12px 28px -26px rgba(15,23,42,.42)}
+html.compat .bar{background:var(--card-lite, #fff)}
+html.compat .result{
+  background:var(--card-lite, #fff);
+  border:1px solid var(--line);
+  box-shadow:0 14px 34px -28px rgba(15,23,42,.4);
+}
+html.compat .result::before{display:none}
+
+/* 选项 */
+html.compat .opt{
+  background:var(--soft-lite, #f6f9ff);
+  border-color:var(--line);
+  color:var(--ink);
+}
+html.compat .opt:hover:not(:disabled){box-shadow:none;border-color:var(--accent);transform:none}
+html.compat .opt.sel{background:var(--accent-soft);border-color:var(--accent)}
+html.compat .opt.good{background:var(--ok-soft);border-color:var(--ok-bd);color:var(--ok-ink, #0d5c34)}
+html.compat .opt.ouch{background:var(--bad-soft);border-color:var(--bad-bd);color:var(--bad-ink, #7e1320)}
+html.compat .opt .lt{background:var(--card-lite, #fff)}
+html.compat .opt.sel .lt{background:var(--accent);border-color:var(--accent);color:#fff}
+html.compat .opt.good .lt{background:var(--ok-2);border-color:var(--ok-2);color:#fff}
+html.compat .opt.ouch .lt{background:var(--bad);border-color:var(--bad);color:#fff}
+
+/* 答题卡 / 悬浮按钮 / 底部弹层 */
+html.compat .fab{
+  border:0;
+  box-shadow:0 12px 24px -12px var(--accent);
+}
+html.compat .fab:hover{transform:none}
+html.compat .gc:hover{transform:none}
+html.compat .sheet{background:var(--card-lite, #fff);box-shadow:0 -16px 44px -26px rgba(0,0,0,.45)}
+html.compat .sheet-mask{background:rgba(8,12,22,.55);-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.compat .lightbox{background:rgba(5,8,15,.9);-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.compat .lightbox .close{background:rgba(255,255,255,.16)}
+
+/* 反馈与解析 */
+html.compat .fb.on,
+html.compat .ana.on,
+html.compat .result.on,
+html.compat .sheet-mask.on,
+html.compat .lightbox.on{animation:none!important}
+html.compat .ana{background:var(--soft-lite, #f6f9ff)}
+
+/* 标签与题号 */
+html.compat .tag.single{background:var(--accent-soft);color:var(--accent-2)}
+html.compat .chip-static{background:var(--soft-lite, #f6f9ff)}

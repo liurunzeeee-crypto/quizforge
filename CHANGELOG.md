@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.13.0] - 2026-12-31
+
+兼容性版本：针对环境体检报告（Windows 10 22H2 / i7-6700 / 核显 / Edge 92 / 完全离线 / 无 Node）新增**独立兼容版**，并顺带修正深色主题对比度。
+
+### 新增
+
+- **独立兼容版 `dist/题目检测生成器-兼容版.html`**：与标准版功能完全一致的单文件 HTML，面向旧版 Edge 92 / Chromium 9x、无独显、离线电脑；预构建好直接双击可用，不需要 Node.js。
+- 兼容版使用**静态轻量皮肤**（`src/compat.css` / `src/compat-quiz.css`）：去掉毛玻璃、极光、颗粒、混合模式与动画，改用顶部渐变细条、静态柔光背景、实色卡片、细边框与轻阴影；浅色 / 深色、生成器 / 生成页都重新设计。
+- 兼容版内置 `src/compat-polyfills.js`，在 PDF.js 之前补齐旧内核缺少的 `structuredClone`、`Object.hasOwn`、`Array.prototype.findLast/findLastIndex`、`toSorted/toReversed/at`、`String.prototype.at/replaceAll`。
+- 兼容版生成的检测页同样是 `html.compat` 静态皮肤，五套主题全部保留，旧电脑上直接流畅。
+- 新增 `docs/compat.md`：把 `new/env-report.md` 的每一项配置对应到「可能的影响 → 兼容版做法」，附兼容版浅色 / 深色截图与用法。
+
+### 改进
+
+- 构建脚本一次产出标准版 + 兼容版两个单文件；CI 产物与 GitHub Pages（`compat.html`）同步包含兼容版。
+- 兼容版跳过 UA 流畅模式脚本与帧率探测，隐藏右上角 ⚡ 按钮，避免重复切换。
+- 修正深色主题下答对 / 答错卡片、选项、答题卡按钮的底色与文字对比度（`--ok-soft` / `--bad-soft` 等改为深色值）。
+
+### 测试
+
+- 新增 `tests/compat.test.mjs`（13 项）：校验两个产物的结构差异、无占位符残留、零外链，以及 polyfill 行为。
+- 新增 `tests/compat-e2e.mjs`（18 项）：浏览器中预先删除 `structuredClone` / `Object.hasOwn` / `findLast` / `toSorted` 等 API 模拟 Edge 92，验证兼容版无毛玻璃、无动画、无异常，并在缺 API 的环境下完成样例 DOCX / PDF 导入（32 题）、生成检测页、作答判分与深色模式。
+- `npm test` 现在包含兼容版单测；`npm run test:compat` 运行兼容版端到端测试并自动更新 `docs/screenshots/compat-*.png`。
+
 ## [1.12.0] - 2026-12-31
 
 维护与体验版本：无序号题库自动编号、检测页 HTML 回导，修复选项乱序与主题不生效。

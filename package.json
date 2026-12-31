@@ -1,6 +1,6 @@
 {
   "name": "quizforge",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
   "type": "module",
   "description": "题目检测生成器（QuizForge）：把 Word / 文字版 PDF 题库转成可离线分发的单文件自测网页。",
@@ -19,8 +19,9 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node tests/core.test.mjs && node tests/inflate.test.mjs",
+    "test": "node tests/core.test.mjs && node tests/inflate.test.mjs && node tests/compat.test.mjs",
     "test:e2e": "node tests/e2e.mjs",
+    "test:compat": "node tests/compat-e2e.mjs",
     "validate": "python tests/validate.py"
   }
 }

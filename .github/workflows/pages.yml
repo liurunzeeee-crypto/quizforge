@@ -33,7 +33,9 @@ jobs:
         run: npm run build
 
       - name: Make Pages entry
-        run: cp "dist/题目检测生成器.html" dist/index.html
+        run: |
+          cp "dist/题目检测生成器.html" dist/index.html
+          cp "dist/题目检测生成器-兼容版.html" dist/compat.html
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

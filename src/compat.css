@@ -1,0 +1,216 @@
+/* ==========================================================================
+   QuizForge 兼容版 · 静态轻量皮肤（叠加在 builder.css 之后，仅 html.compat 生效）
+   —— 面向 Edge 92 / Chromium 9x / 无独显 / 离线电脑：
+      * 不使用 backdrop-filter、filter:blur、SVG 噪声、混合模式与动画
+      * 用实色纸面 + 静态渐变 + 细边框 + 轻阴影保持层次感和美观
+   ========================================================================== */
+
+/* 全局关掉毛玻璃、动画与过渡（只保留解析时的旋转指示） */
+html.compat *,
+html.compat *::before,
+html.compat *::after{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  animation:none!important;
+  transition:none!important;
+}
+html.compat .spinner{animation:spin .8s linear infinite!important}
+html.compat .aurora,
+html.compat .grain,
+html.compat .glass::after{display:none!important}
+html.compat #btnPerf{display:none!important}
+
+/* ---------- 页面底色：顶部柔光渐变，向下过渡到干净的浅灰蓝 ---------- */
+html.compat body{
+  background-color:#eef3fb;
+  background-image:
+    radial-gradient(920px 470px at 100% -90px, rgba(91,91,246,.13) 0%, transparent 62%),
+    radial-gradient(820px 460px at 0% -140px, rgba(10,132,255,.15) 0%, transparent 62%),
+    linear-gradient(180deg,#eaf1fc 0%,#f0f1fb 34%,#eef4f7 100%);
+  background-repeat:no-repeat;
+  background-size:100% 1240px, 100% 1240px, 100% 1240px;
+}
+html.compat.dark body{
+  background-color:#070b14;
+  background-image:
+    radial-gradient(920px 470px at 100% -90px, rgba(88,166,255,.16) 0%, transparent 62%),
+    radial-gradient(820px 460px at 0% -140px, rgba(139,123,255,.14) 0%, transparent 62%),
+    linear-gradient(180deg,#0a1120 0%,#080d18 40%,#070b14 100%);
+}
+
+/* ---------- 玻璃 -> 实色纸面 ---------- */
+html.compat .glass{
+  background:#ffffff;
+  border:1px solid #e2e8f3;
+  box-shadow:0 20px 48px -38px rgba(15,23,42,.42), 0 1px 0 rgba(255,255,255,.9) inset;
+}
+html.compat.dark .glass{
+  background:#111a2c;
+  border-color:rgba(255,255,255,.08);
+  box-shadow:0 20px 48px -36px rgba(0,0,0,.85), 0 1px 0 rgba(255,255,255,.05) inset;
+}
+
+/* ---------- 顶部 Hero：顶部彩色细条 + 静态柔光渐变 ---------- */
+html.compat .hero{
+  position:relative;
+  overflow:hidden;
+  background-image:
+    radial-gradient(440px 230px at 94% -30%, rgba(91,91,246,.16) 0%, transparent 70%),
+    radial-gradient(380px 210px at 2% 130%, rgba(18,194,199,.12) 0%, transparent 70%),
+    linear-gradient(135deg,#ffffff 0%,#f8faff 52%,#f1f4ff 100%);
+}
+html.compat .hero::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:5px;z-index:2;pointer-events:none;
+  background:linear-gradient(90deg,#0a84ff 0%,#5b5bf6 55%,#12c2c7 100%);
+}
+html.compat.dark .hero{
+  background-image:
+    radial-gradient(440px 230px at 94% -30%, rgba(88,166,255,.18) 0%, transparent 70%),
+    radial-gradient(380px 210px at 2% 130%, rgba(62,224,210,.10) 0%, transparent 70%),
+    linear-gradient(135deg,#121b2e 0%,#0f1626 52%,#121a30 100%);
+}
+html.compat .compat-flag{
+  color:#fff;background:linear-gradient(135deg,#0a84ff,#5b5bf6);
+  border-color:transparent;letter-spacing:.02em;
+}
+
+/* ---------- 兼容说明条 ---------- */
+.compat-note{
+  display:flex;align-items:flex-start;gap:9px;
+  margin:0 0 16px;padding:10px 14px;border-radius:14px;
+  background:#edf4ff;border:1px solid #d3e3fb;color:#2c4a6e;
+  font-size:.82rem;line-height:1.62;
+}
+.compat-note::before{
+  content:"兼容版";flex:0 0 auto;margin-top:1px;
+  padding:1px 9px;border-radius:999px;font-size:.7rem;font-weight:700;letter-spacing:.03em;
+  color:#fff;background:linear-gradient(135deg,#0a84ff,#5b5bf6);
+}
+html.compat.dark .compat-note{background:#0f2038;border-color:#1d3a5c;color:#b9d2f0}
+
+/* ---------- 顶栏工具按钮 ---------- */
+html.compat .icon-round{background:#fff;border-color:#dbe3ef;box-shadow:0 8px 18px -14px rgba(15,23,42,.45)}
+html.compat .icon-round:hover{background:#f7faff;border-color:#bfd0e6;transform:none}
+html.compat .icon-round.on{background:var(--accent);border-color:var(--accent);color:#fff}
+html.compat.dark .icon-round{background:#16213a;border-color:rgba(255,255,255,.12);box-shadow:none}
+html.compat.dark .icon-round:hover{background:#1d2a46}
+
+/* ---------- 标签页 ---------- */
+html.compat .tabs{
+  position:sticky;top:12px;
+  background:#fff;border:1px solid #e2e8f3;
+  box-shadow:0 16px 36px -30px rgba(15,23,42,.5);
+}
+html.compat.dark .tabs{background:#111a2c;border-color:rgba(255,255,255,.08)}
+html.compat .tab:hover{transform:none}
+
+/* ---------- 卡片 / 编辑卡 / 指标 / 折叠帮助 ---------- */
+html.compat .card,
+html.compat .qedit{
+  background:#ffffff;
+  border:1px solid #e3e9f3;
+  box-shadow:0 14px 34px -30px rgba(15,23,42,.42);
+}
+html.compat .card:hover,
+html.compat .qedit:hover{box-shadow:0 14px 34px -30px rgba(15,23,42,.42)}
+html.compat.dark .card,
+html.compat.dark .qedit{background:#111a2c;border-color:rgba(255,255,255,.08);box-shadow:none}
+html.compat .qedit.issue{border-color:rgba(240,160,32,.55);background:#fffbf2}
+html.compat.dark .qedit.issue{background:#1b1b16;border-color:rgba(240,160,32,.4)}
+html.compat .metric{background:#f8fafd;border-color:#e6ecf5;box-shadow:none}
+html.compat.dark .metric{background:#0f1727;border-color:rgba(255,255,255,.07)}
+html.compat .empty{background:#f7f9fd;border-color:#cfd9e8}
+html.compat.dark .empty{background:#0c1322;border-color:rgba(255,255,255,.1)}
+html.compat .chk{background:#f8fafd;border-color:#e3e9f3}
+html.compat .chk:hover{background:#fff;border-color:rgba(10,132,255,.35)}
+html.compat.dark .chk{background:#0e1626;border-color:rgba(255,255,255,.08)}
+html.compat details.help{background:#fff;border-color:#e3e9f3;box-shadow:none}
+html.compat.dark details.help{background:#111a2c;border-color:rgba(255,255,255,.08)}
+html.compat .pill{background:#f4f8ff;border-color:#dde8f7;box-shadow:none}
+html.compat.dark .pill{background:#16213a;border-color:rgba(255,255,255,.08)}
+html.compat .chip{background:#fff;border-color:#e2e8f3;box-shadow:none}
+html.compat.dark .chip{background:#16213a;border-color:rgba(255,255,255,.08)}
+html.compat .iconbtn{background:#fff;border-color:#e2e8f3;box-shadow:none}
+html.compat.dark .iconbtn{background:#16213a;border-color:rgba(255,255,255,.08);color:#b9c5de}
+html.compat .iconbtn:hover{background:#f4f8ff;color:var(--ink)}
+html.compat.dark .iconbtn:hover{background:#1c2a47;color:#fff}
+html.compat .ansbtn{background:#fff;border-color:#e2e8f3;box-shadow:none}
+html.compat.dark .ansbtn{background:#16213a;border-color:rgba(255,255,255,.1);color:#c4d0e6}
+html.compat .ansbtn.on{background:linear-gradient(135deg,#1eb56b,#34c759);border-color:transparent;color:#fff}
+html.compat .optimgbtn{background:#f8fafd;border-color:#cfd9e8}
+html.compat.dark .optimgbtn{background:#0e1626;border-color:rgba(255,255,255,.12)}
+html.compat .optimgbtn.has{background:#eef5ff;border-color:rgba(10,132,255,.35);color:var(--accent)}
+html.compat.dark .optimgbtn.has{background:#12213a;border-color:rgba(88,166,255,.4);color:#8fc4ff}
+
+/* ---------- 表单控件 ---------- */
+html.compat input[type=text],
+html.compat input[type=number],
+html.compat input[type=search],
+html.compat select,
+html.compat textarea{
+  background-color:#fff;
+  border-color:#d4deec;
+  box-shadow:none;
+}
+html.compat input:focus,
+html.compat select:focus,
+html.compat textarea:focus{
+  background-color:#fff;
+  border-color:#0a84ff;
+  box-shadow:0 0 0 3px rgba(10,132,255,.16);
+}
+html.compat.dark input[type=text],
+html.compat.dark input[type=number],
+html.compat.dark input[type=search],
+html.compat.dark select,
+html.compat.dark textarea{background-color:#0d1524;border-color:rgba(255,255,255,.12)}
+html.compat.dark input:focus,
+html.compat.dark select:focus,
+html.compat.dark textarea:focus{background-color:#0f1930;border-color:#4d9dff;box-shadow:0 0 0 3px rgba(77,157,255,.2)}
+
+/* ---------- 按钮 ---------- */
+html.compat .btn{background-color:#fff;border-color:#d8e1ee;box-shadow:0 8px 18px -14px rgba(15,23,42,.4)}
+html.compat .btn:hover{background-color:#f7faff;border-color:#bcd0e8;transform:none}
+html.compat .btn:active{transform:none}
+html.compat.dark .btn{background-color:#16213a;border-color:rgba(255,255,255,.12);color:#dbe5f8;box-shadow:none}
+html.compat.dark .btn:hover{background-color:#1c2a47}
+html.compat .btn.pri{background:linear-gradient(135deg,#0a84ff 0%,#5b5bf6 100%);border-color:transparent;color:#fff;
+  box-shadow:0 12px 24px -16px rgba(10,132,255,.8)}
+html.compat .btn.pri:hover{background:linear-gradient(135deg,#1b8dff,#6a6aff)}
+html.compat .btn.ok{background:linear-gradient(135deg,#1eb56b,#34c759);border-color:transparent;color:#fff;
+  box-shadow:0 12px 24px -16px rgba(30,181,107,.7)}
+html.compat .btn.ok:hover{background:linear-gradient(135deg,#20c375,#3ed466)}
+html.compat .btn.dgr{background-color:#fff5f6;border-color:rgba(217,45,63,.28);color:#c03245}
+html.compat .btn.dgr:hover{background-color:#ffecee;border-color:rgba(217,45,63,.45)}
+html.compat.dark .btn.dgr{background-color:#2a1620;border-color:rgba(255,120,140,.28);color:#ff9fab}
+html.compat.dark .btn.dgr:hover{background-color:#35202b;border-color:rgba(255,120,140,.45)}
+html.compat .btn.ghost{background-color:transparent;border-color:transparent;box-shadow:none}
+html.compat.dark .btn.ghost{background-color:transparent}
+
+/* ---------- 报告 / 提示条 ---------- */
+html.compat .report{box-shadow:none}
+html.compat .report.ok{background:#e9f9f0;border-color:#bfe6cf;color:#0c5c35}
+html.compat .report.warn{background:#fff4e0;border-color:#f3d08e;color:#7a4a06}
+html.compat .report.info{background:#eaf2ff;border-color:#c6dcff;color:#0a3f7a}
+html.compat .report.err{background:#ffe9ec;border-color:#f6c2ca;color:#8a1323}
+html.compat.dark .report.ok{background:#0f2c20;border-color:#1d5a3f;color:#a9f0c8}
+html.compat.dark .report.warn{background:#2c2110;border-color:#5a4318;color:#ffd89a}
+html.compat.dark .report.info{background:#0e1f38;border-color:#1f4373;color:#b9d9ff}
+html.compat.dark .report.err{background:#2e1219;border-color:#5e2430;color:#ffc2cb}
+html.compat .report .frag{background:#f7f9fd}
+html.compat.dark .report .frag{background:#0b1322;border-color:rgba(255,190,100,.3)}
+html.compat .import-status{background:#edf4ff;border-color:#cfe0fa}
+html.compat.dark .import-status{background:#0e2038;border-color:#1f4373}
+html.compat .thumb .rm{background:rgba(10,15,28,.78)}
+html.compat .thumb{box-shadow:0 6px 14px -12px rgba(15,23,42,.55)}
+
+/* ---------- 弹窗 / 图片查看 / Toast ---------- */
+html.compat .mask{background:rgba(8,12,22,.62)}
+html.compat .modal{background:#fff;border-color:#e2e8f3;box-shadow:0 40px 90px -32px rgba(8,12,22,.55)}
+html.compat .modal .mb{background:#f1f5fb}
+html.compat.dark .modal{background:#101a2c;border-color:rgba(255,255,255,.1)}
+html.compat.dark .modal .mb{background:#070b14}
+html.compat .lightbox{background:rgba(5,8,15,.9)}
+html.compat #toast{background:#0f1727;border-color:rgba(255,255,255,.12);box-shadow:0 18px 44px -18px rgba(0,0,0,.65)}
+html.compat #toast.err{background:#7a1020}
+html.compat #toast.ok{background:#085c34}

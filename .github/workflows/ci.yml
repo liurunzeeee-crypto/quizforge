@@ -30,4 +30,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: quizforge-html
-          path: dist/题目检测生成器.html
+          path: |
+            dist/题目检测生成器.html
+            dist/题目检测生成器-兼容版.html

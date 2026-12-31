@@ -1,5 +1,5 @@
 /* ==========================================================================
-   V1.12 · 界面渲染 / 交互 / 生成 / 题库
+   V1.13 · 界面渲染 / 交互 / 生成 / 题库
    ========================================================================== */
 
 /* ------------------------------------------------------------------ */
@@ -29,7 +29,12 @@ function toggleTheme(){
 /* ------------------------------------------------------------------ */
 /* 流畅模式（旧版 Edge / 360 / 低配集显）                              */
 /* ------------------------------------------------------------------ */
+/* 兼容版：静态轻量皮肤写死在 compat.css，不再参与流畅模式切换 */
+function isCompatBuild(){
+  return document.documentElement.classList.contains('compat');
+}
 function applyPerf(lite){
+  if (isCompatBuild()) lite = false;
   document.documentElement.classList.toggle('perf-lite', !!lite);
   var b = document.getElementById('btnPerf');
   if (b){
@@ -41,6 +46,7 @@ function applyPerf(lite){
   }
 }
 function initPerf(){
+  if (isCompatBuild()){ perfExplicit = 'full'; applyPerf(false); return; }
   var saved = '';
   try{ saved = localStorage.getItem(LS_PERF) || ''; }catch(e){}
   var pref = '';
@@ -83,6 +89,7 @@ function perfVerdict(deltas){
 /* UA 认不出来的浏览器（例如 360 极速上报纯 Chrome UA）用真实帧率兜底 */
 function autoDetectPerf(retry){
   retry = retry || 0;
+  if (isCompatBuild()) return;                  /* 兼容版固定静态轻量皮肤，无需测帧率 */
   if (perfExplicit) return;                     /* 地址栏已明确指定，不干预 */
   if (document.documentElement.classList.contains('perf-lite')) return;
   try{ if (localStorage.getItem(LS_PERF)) return; }catch(e){}   /* 用户手动选过，尊重选择 */
@@ -990,7 +997,9 @@ var THEMES = {
     '--accent:#58a6ff;--accent-2:#8b7bff;--accent-3:#3ee0d2;--accent-soft:#12243d;--accent-bd:rgba(88,166,255,.35);' +
     '--bg:#070b14;--bg-2:#0c1220;--card:rgba(20,28,45,.88);--card-lite:#151c2c;--soft:rgba(255,255,255,.045);--soft-lite:#1b2436;' +
     '--ink:#eaf1ff;--ink2:#b6c3dc;--ink3:#8492ad;--line:rgba(255,255,255,.09);--head-bd:#58a6ff;' +
-    '--tint-1:rgba(88,166,255,.12);--tint-2:rgba(139,123,255,.10);color-scheme:dark;'
+    '--tint-1:rgba(88,166,255,.12);--tint-2:rgba(139,123,255,.10);' +
+    '--ok:#34c759;--ok-2:#34c759;--ok-soft:rgba(18,84,52,.55);--ok-bd:rgba(56,199,110,.55);--ok-ink:#b9f5d0;' +
+    '--bad:#ff6b7d;--bad-soft:rgba(104,24,36,.55);--bad-bd:rgba(240,99,117,.55);--bad-ink:#ffc4cc;color-scheme:dark;'
 };
 
 function exportableQuestions(){
